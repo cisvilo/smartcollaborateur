@@ -1,0 +1,199 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SMART COLLABORATEUR</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <div id="loginPage" class="login-container">
+    <div class="login-card">
+      <div class="logo">SC</div>
+      <h1>SMART COLLABORATEUR</h1>
+      <p>LA MAISON BLEUE · SAINT-ANDRÉ</p>
+      <h2>Bienvenue dans votre espace</h2>
+
+      <form id="loginForm">
+        <label>Adresse e-mail</label>
+        <input type="email" id="email" required
+          placeholder="Votre adresse e-mail">
+
+        <label>Mot de passe</label>
+        <input type="password" id="password" required
+          placeholder="Votre mot de passe">
+
+        <button type="submit">Se connecter</button>
+      </form>
+
+      <p id="loginMessage"></p>
+
+      <div class="register">
+        <p>Vous n'avez pas encore de compte ?</p>
+        <button type="button" class="secondary"
+          onclick="showRegister()">Créer mon compte</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="registerPage" class="login-container hidden">
+    <div class="login-card">
+      <h2>Demande de création de compte</h2>
+      <form id="registerForm">
+        <label>Nom et prénom</label>
+        <input id="registerName" required>
+
+        <label>Adresse e-mail</label>
+        <input id="registerEmail" type="email" required>
+
+        <label>Mot de passe</label>
+        <input id="registerPassword" type="password"
+          minlength="8" required>
+
+        <button type="submit">Envoyer ma demande</button>
+      </form>
+      <p id="registerMessage"></p>
+      <button class="secondary" onclick="showLogin()">
+        Retour à la connexion
+      </button>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <aside class="sidebar">
+      <div class="brand">SMART<br>COLLABORATEUR</div>
+      <p class="menu-title">ESPACE PERSONNEL</p>
+
+      <button onclick="showSection('home')">Accueil</button>
+      <button onclick="showSection('planning')">Mon planning</button>
+      <button onclick="showSection('team')">Planning collectif</button>
+      <button onclick="showSection('leave')">Mes congés</button>
+      <button onclick="showSection('exchange')">Échange d'horaires</button>
+      <button onclick="showSection('profile')">Mon profil</button>
+
+      <div id="adminMenu" class="hidden">
+        <p class="menu-title">ADMINISTRATION</p>
+        <button onclick="showSection('admin')">
+          Demandes d'accès
+        </button>
+      </div>
+
+      <button class="logout" onclick="logout()">Déconnexion</button>
+    </aside>
+
+    <main class="main-content">
+      <header>
+        <div>
+          <h2 id="pageTitle">Mon espace professionnel</h2>
+          <p>Organisation quotidienne de votre équipe</p>
+        </div>
+        <div id="userDisplay"></div>
+      </header>
+
+      <section id="home" class="section">
+        <h2>Bienvenue dans SMART COLLABORATEUR</h2>
+        <p>Retrouvez votre organisation professionnelle au même endroit.</p>
+
+        <div class="cards">
+          <div class="card">
+            <h3>Mon planning</h3>
+            <p>Consultez vos horaires et vos jours de repos.</p>
+          </div>
+          <div class="card">
+            <h3>Mes congés</h3>
+            <p>Déposez une demande et suivez sa décision.</p>
+          </div>
+          <div class="card">
+            <h3>Échanges</h3>
+            <p>Proposez un échange à un collègue.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="planning" class="section hidden">
+        <h2>Mon planning</h2>
+        <div id="mySchedule"></div>
+      </section>
+
+      <section id="team" class="section hidden">
+        <h2>Planning collectif</h2>
+        <p>Les horaires des autres collaborateurs seront ajoutés après leur autorisation et la mise à disposition de leurs plannings.</p>
+        <div id="teamSchedule"></div>
+      </section>
+
+      <section id="leave" class="section hidden">
+        <h2>Demander un congé</h2>
+        <form id="leaveForm" class="form-card">
+          <label>Date de début</label>
+          <input type="date" id="leaveStart" required>
+
+          <label>Date de fin</label>
+          <input type="date" id="leaveEnd" required>
+
+          <label>Type de demande</label>
+          <select id="leaveType">
+            <option value="Congés payés">Congés payés</option>
+            <option value="Repos">Repos</option>
+            <option value="Autre">Autre</option>
+          </select>
+
+          <label>Commentaire</label>
+          <textarea id="leaveComment"></textarea>
+
+          <button type="submit">Envoyer à la direction</button>
+        </form>
+        <h3>Suivi de mes demandes</h3>
+        <div id="leaveHistory"></div>
+      </section>
+
+      <section id="exchange" class="section hidden">
+        <h2>Échange d'horaires</h2>
+        <form id="exchangeForm" class="form-card">
+          <label>Collègue concerné (adresse e-mail)</label>
+          <input type="email" id="colleagueEmail" required>
+
+          <label>Date de mon horaire</label>
+          <input type="date" id="myExchangeDate" required>
+
+          <label>Horaire proposé</label>
+          <input id="myExchangeHours" placeholder="Ex : 9h-17h" required>
+
+          <label>Date de l'horaire du collègue</label>
+          <input type="date" id="colleagueDate" required>
+
+          <label>Horaire souhaité</label>
+          <input id="colleagueHours" placeholder="Ex : 11h45-19h45" required>
+
+          <label>Commentaire</label>
+          <textarea id="exchangeComment"></textarea>
+
+          <button type="submit">Envoyer la proposition</button>
+        </form>
+        <h3>Suivi de mes échanges</h3>
+        <div id="exchangeHistory"></div>
+      </section>
+
+      <section id="profile" class="section hidden">
+        <h2>Mon profil</h2>
+        <div class="card">
+          <p id="profileEmail"></p>
+          <p id="profileName"></p>
+          <p id="profileRole"></p>
+        </div>
+      </section>
+
+      <section id="admin" class="section hidden">
+        <h2>Administration des accès</h2>
+        <p>Demandes de création de comptes à examiner.</p>
+        <div id="accessRequests"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
