@@ -1,350 +1,644 @@
 
-const SUPABASE_URL = "TON_URL_SUPABASE";
-const SUPABASE_ANON_KEY = "TA_CLE_PUBLIQUE_SUPABASE";
+/* ==========================================================
+   SMART COLLABORATEUR
+   La Maison Bleue - Saint-André
+   Application interne de gestion des collaborateurs
+   ========================================================== */
 
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY
+/* 1. CONFIGURATION SUPABASE */
+
+const SUPABASE_URL = "COLLE_ICI_TON_PROJECT_URL";
+
+const SUPABASE_KEY = "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
+
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
 );
+
+/* 2. CONFIGURATION GENERALE */
+
+const TABLES = {
+    profiles: "profiles",
+    schedules: "schedules",
+    leaves: "leave_requests",
+    exchanges: "exchange_requests"
+};
 
 let currentUser = null;
 let currentProfile = null;
 
-// CONNEXION
-document.getElementById("loginForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
+const $ = id => document.getElementById(id);
 
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
+/* 3. OUTILS D'AFFICHAGE */
 
-  const { data, error } = await db.auth.signInWithPassword({
-    email,
-    password
-  });
+function showMessage(elementId, message, type = "error") {
+    const element = $(elementId);
+    if (!element) return;
 
-  if (error) {
-    return message("loginMessage", error.message);
-  }
+    element.textContent = message;
+    element.className = type === "success"
+        ? "message-success"
+        : "message-error";
+}
 
-  currentUser = data.user;
-  await loadProfile();
-});
-
-// INSCRIPTION
-document.getElementById("registerForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-
-  const name = document.getElementById("registerName").value.trim();
-  const email = document.getElementById("registerEmail").value.trim();
-  const password = document.getElementById("registerPassword").value;
-
-  const { data, error } = await db.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { full_name: name }
+function setVisible(id, visible) {
+    const element = $(id);
+    if (element) {
+        element.classList.toggle("hidden", !visible);
     }
-  });
+}
 
-  if (error) {
-    return message("registerMessage", error.message);
-  }
+function createElement(tag, text, className = "") {
+    const element = document.createElement(tag);
+    element.textContent = text || "";
+    if (className) element.className = className;
+    return element;
+}
 
-  message(
-    "registerMessage",
-    "Votre inscription est enregistrée. Votre accès attend l'autorisation de l'administratrice."
-  );
-});
+function formatDate(date) {
+    if (!date) return "Non renseignée";
 
-// PROFIL ET AUTORISATION
-async function loadProfile() {
-  const { data, error } = await db
-    .from("profiles")
-    .select("*")
-    .eq("id", currentUser.id)
-    .single();
-
-  if (error || !data || data.status !== "approved") {
-    await db.auth.signOut();
-    currentUser = null;
-
-    return message(
-      "loginMessage",
-      "Votre accès est en attente d'autorisation."
+    return new Date(date + "T12:00:00").toLocaleDateString(
+        "fr-FR",
+        {
+            day: "numeric",
+            month: "long",
+            year: "numeric"
+        }
     );
-  }
-
-  currentProfile = data;
-
-  document.getElementById("loginPage").classList.add("hidden");
-  document.getElementById("registerPage").classList.add("hidden");
-  document.getElementById("app").classList.remove("hidden");
-
-  document.getElementById("userDisplay").textContent =
-    data.full_name || currentUser.email;
-
-  document.getElementById("profileEmail").textContent =
-    "E-mail : " + currentUser.email;
-
-  document.getElementById("profileName").textContent =
-    "Nom : " + (data.full_name || "Non renseigné");
-
-  document.getElementById("profileRole").textContent =
-    "Statut : " + data.role;
-
-  if (data.role === "admin") {
-    document.getElementById("adminMenu").classList.remove("hidden");
-  }
-
-  await loadMySchedule();
-  await loadLeaveRequests();
-  await loadExchangeRequests();
 }
 
-// NAVIGATION
-function showSection(section) {
-  document.querySelectorAll(".section").forEach(element => {
-    element.classList.add("hidden");
-  });
+/* 4. NAVIGATION */
 
-  document.getElementById(section).classList.remove("hidden");
-
-  const titles = {
-    home: "Accueil",
-    planning: "Mon planning",
-    team: "Planning collectif",
-    leave: "Mes congés",
-    exchange: "Échange d'horaires",
-    profile: "Mon profil",
-    admin: "Administration des accès"
-  };
-
-  document.getElementById("pageTitle").textContent = titles[section];
-
-  if (section === "admin") loadAccessRequests();
-}
-
-// PLANNING
-async function loadMySchedule() {
-  const { data, error } = await db
-    .from("schedules")
-    .select("*")
-    .eq("user_id", currentUser.id)
-    .order("work_date");
-
-  const container = document.getElementById("mySchedule");
-
-  if (error) {
-    container.textContent = "Impossible de charger le planning.";
-    return;
-  }
-
-  container.innerHTML = "";
-
-  (data || []).forEach(item => {
-    const div = document.createElement("div");
-    div.className = "schedule-item";
-    div.textContent =
-      `${item.work_date} : ${item.start_time} – ${item.end_time}`;
-    container.appendChild(div);
-  });
-}
-
-// PLANNING COLLECTIF
-async function loadTeamSchedule() {
-  document.getElementById("teamSchedule").textContent =
-    "Les horaires de l'équipe seront ajoutés progressivement.";
-}
-
-// CONGÉS
-document.getElementById("leaveForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-
-  const request = {
-    user_id: currentUser.id,
-    start_date: document.getElementById("leaveStart").value,
-    end_date: document.getElementById("leaveEnd").value,
-    leave_type: document.getElementById("leaveType").value,
-    comment: document.getElementById("leaveComment").value,
-    status: "pending"
-  };
-
-  if (request.end_date < request.start_date) {
-    return alert("La date de fin doit être postérieure à la date de début.");
-  }
-
-  const { data, error } = await db
-    .from("leave_requests")
-    .insert(request)
-    .select()
-    .single();
-
-  if (error) return alert(error.message);
-
-  const result = await db.functions.invoke("notify-director", {
-    body: { request_id: data.id, request_type: "leave" }
-  });
-
-  alert(result.error
-    ? "Demande enregistrée, notification non confirmée."
-    : "Demande enregistrée et notification transmise.");
-
-  event.target.reset();
-  await loadLeaveRequests();
-});
-
-// SUIVI CONGÉS
-async function loadLeaveRequests() {
-  const { data, error } = await db
-    .from("leave_requests")
-    .select("*")
-    .eq("user_id", currentUser.id)
-    .order("created_at", { ascending: false });
-
-  const container = document.getElementById("leaveHistory");
-  container.innerHTML = "";
-
-  if (error) {
-    container.textContent = "Erreur de chargement.";
-    return;
-  }
-
-  (data || []).forEach(item => {
-    const div = document.createElement("div");
-    div.className = "request-item";
-    div.textContent =
-      `${item.start_date} au ${item.end_date} — ${item.status}`;
-    container.appendChild(div);
-  });
-}
-
-// ÉCHANGES HORAIRES
-document.getElementById("exchangeForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-
-  const request = {
-    requester_id: currentUser.id,
-    colleague_email: document.getElementById("colleagueEmail").value.trim(),
-    my_date: document.getElementById("myExchangeDate").value,
-    my_hours: document.getElementById("myExchangeHours").value,
-    colleague_date: document.getElementById("colleagueDate").value,
-    colleague_hours: document.getElementById("colleagueHours").value,
-    comment: document.getElementById("exchangeComment").value,
-    status: "pending_colleague"
-  };
-
-  const { data, error } = await db
-    .from("exchange_requests")
-    .insert(request)
-    .select()
-    .single();
-
-  if (error) return alert(error.message);
-
-  const result = await db.functions.invoke("notify-colleague", {
-    body: { request_id: data.id }
-  });
-
-  alert(result.error
-    ? "Proposition enregistrée, notification non confirmée."
-    : "Proposition enregistrée et notification transmise au collègue.");
-
-  event.target.reset();
-  await loadExchangeRequests();
-});
-
-// SUIVI ÉCHANGES
-async function loadExchangeRequests() {
-  const { data, error } = await db
-    .from("exchange_requests")
-    .select("*")
-    .eq("requester_id", currentUser.id)
-    .order("created_at", { ascending: false });
-
-  const container = document.getElementById("exchangeHistory");
-  container.innerHTML = "";
-
-  if (error) {
-    container.textContent = "Erreur de chargement.";
-    return;
-  }
-
-  (data || []).forEach(item => {
-    const div = document.createElement("div");
-    div.className = "request-item";
-    div.textContent = `${item.my_date} : ${item.my_hours} — ${item.status}`;
-    container.appendChild(div);
-  });
-}
-
-// ADMINISTRATION DES COMPTES
-async function loadAccessRequests() {
-  if (currentProfile?.role !== "admin") return;
-
-  const { data, error } = await db
-    .from("profiles")
-    .select("id, full_name, status")
-    .eq("status", "pending");
-
-  const container = document.getElementById("accessRequests");
-  container.innerHTML = "";
-
-  if (error) {
-    container.textContent = "Erreur de chargement.";
-    return;
-  }
-
-  (data || []).forEach(person => {
-    const div = document.createElement("div");
-    div.className = "request-item";
-
-    const name = document.createElement("p");
-    name.textContent = person.full_name || "Nouveau collaborateur";
-
-    const approve = document.createElement("button");
-    approve.textContent = "Autoriser";
-    approve.onclick = () => reviewAccess(person.id, "approved");
-
-    const reject = document.createElement("button");
-    reject.textContent = "Refuser";
-    reject.onclick = () => reviewAccess(person.id, "rejected");
-
-    div.append(name, approve, reject);
-    container.appendChild(div);
-  });
-}
-
-async function reviewAccess(userId, decision) {
-  const { error } = await db.functions.invoke("review-access", {
-    body: { user_id: userId, decision }
-  });
-
-  if (error) {
-    alert("Décision non enregistrée.");
-    return;
-  }
-
-  alert("Décision enregistrée.");
-  await loadAccessRequests();
-}
-
-// DÉCONNEXION
-async function logout() {
-  await db.auth.signOut();
-  location.reload();
-}
-
-// AFFICHAGE
 function showLogin() {
-  document.getElementById("registerPage").classList.add("hidden");
-  document.getElementById("loginPage").classList.remove("hidden");
+    setVisible("loginPage", true);
+    setVisible("registerPage", false);
+    setVisible("app", false);
 }
 
 function showRegister() {
-  document.getElementById("loginPage").classList.add("hidden");
-  document.getElementById("registerPage").classList.remove("hidden");
+    setVisible("loginPage", false);
+    setVisible("registerPage", true);
+    setVisible("app", false);
 }
 
-function message(id, text) {
-  document.getElementById(id).textContent = text;
+function showSection(section) {
+    const sections = [
+        "home",
+        "planning",
+        "team",
+        "leave",
+        "exchange",
+        "profile",
+        "admin"
+    ];
+
+    sections.forEach(id => {
+        setVisible(id, id === section);
+    });
+
+    const titles = {
+        home: "Mon espace professionnel",
+        planning: "Mon planning",
+        team: "Planning collectif",
+        leave: "Gestion de mes congés",
+        exchange: "Échange d'horaires",
+        profile: "Mon profil",
+        admin: "Administration"
+    };
+
+    if ($("pageTitle")) {
+        $("pageTitle").textContent =
+            titles[section] || "SMART COLLABORATEUR";
+    }
+
+    if (section === "planning") loadSchedule();
+    if (section === "leave") loadLeaves();
+    if (section === "exchange") loadExchanges();
+    if (section === "admin") loadAccessRequests();
 }
+
+/* 5. CONNEXION */
+
+async function login(email, password) {
+    showMessage("loginMessage", "Connexion en cours...", "success");
+
+    const { data, error } =
+        await supabaseClient.auth.signInWithPassword({
+            email,
+            password
+        });
+
+    if (error) {
+        showMessage(
+            "loginMessage",
+            "Connexion impossible : vérifiez vos identifiants."
+        );
+        return;
+    }
+
+    const { data: profile, error: profileError } =
+        await supabaseClient
+            .from(TABLES.profiles)
+            .select("id, full_name, role, status")
+            .eq("id", data.user.id)
+            .single();
+
+    if (profileError || !profile) {
+        await supabaseClient.auth.signOut();
+        showMessage(
+            "loginMessage",
+            "Votre profil n'est pas encore disponible."
+        );
+        return;
+    }
+
+    if (profile.status !== "approved") {
+        await supabaseClient.auth.signOut();
+
+        showMessage(
+            "loginMessage",
+            "Votre compte est en attente de validation par la direction."
+        );
+        return;
+    }
+
+    currentUser = data.user;
+    currentProfile = profile;
+
+    await openApplication();
+}
+
+$("loginForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    await login(
+        $("email").value.trim(),
+        $("password").value
+    );
+});
+
+/* 6. CREATION D'UN COMPTE */
+
+$("registerForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const name = $("registerName").value.trim();
+    const email = $("registerEmail").value.trim();
+    const password = $("registerPassword").value;
+
+    showMessage(
+        "registerMessage",
+        "Enregistrement de votre demande...",
+        "success"
+    );
+
+    const { error } = await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+            data: {
+                full_name: name
+            }
+        }
+    });
+
+    if (error) {
+        showMessage(
+            "registerMessage",
+            "Impossible de créer la demande : " + error.message
+        );
+        return;
+    }
+
+    showMessage(
+        "registerMessage",
+        "Votre demande a été enregistrée. Elle doit être validée par la direction avant votre première connexion.",
+        "success"
+    );
+
+    $("registerForm").reset();
+});
+
+/* 7. OUVERTURE DE L'APPLICATION */
+
+async function openApplication() {
+    setVisible("loginPage", false);
+    setVisible("registerPage", false);
+    setVisible("app", true);
+
+    const name = currentProfile.full_name || currentUser.email;
+
+    if ($("userDisplay")) {
+        $("userDisplay").textContent = "Bonjour, " + name;
+    }
+
+    if ($("profileName")) {
+        $("profileName").textContent = "Nom : " + name;
+    }
+
+    if ($("profileEmail")) {
+        $("profileEmail").textContent =
+            "Adresse e-mail : " + currentUser.email;
+    }
+
+    if ($("profileRole")) {
+        $("profileRole").textContent =
+            "Fonction : " + currentProfile.role;
+    }
+
+    const isAdmin = currentProfile.role === "admin";
+
+    setVisible("adminMenu", isAdmin);
+
+    showSection("home");
+
+    await loadSchedule();
+}
+
+/* 8. DECONNEXION */
+
+async function logout() {
+    const { error } = await supabaseClient.auth.signOut();
+
+    if (error) {
+        alert("Impossible de vous déconnecter.");
+        return;
+    }
+
+    currentUser = null;
+    currentProfile = null;
+
+    showLogin();
+}
+
+async function restoreSession() {
+    const { data, error } =
+        await supabaseClient.auth.getSession();
+
+    if (error || !data.session) {
+        showLogin();
+        return;
+    }
+
+    currentUser = data.session.user;
+
+    const { data: profile, error: profileError } =
+        await supabaseClient
+            .from(TABLES.profiles)
+            .select("id, full_name, role, status")
+            .eq("id", currentUser.id)
+            .single();
+
+    if (profileError || !profile || profile.status !== "approved") {
+        await supabaseClient.auth.signOut();
+        showLogin();
+        return;
+    }
+
+    currentProfile = profile;
+    await openApplication();
+}
+
+/* 9. PLANNING PERSONNEL */
+
+async function loadSchedule() {
+    if (!currentUser) return;
+
+    const { data, error } = await supabaseClient
+        .from(TABLES.schedules)
+        .select("work_date, start_time, end_time, description")
+        .eq("user_id", currentUser.id)
+        .order("work_date", { ascending: true });
+
+    if (error) {
+        console.error("Erreur planning :", error.message);
+        return;
+    }
+
+    if (!data || data.length === 0) {
+        return;
+    }
+
+    const container = $("mySchedule");
+    const home = $("homeSchedule");
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    data.forEach(item => {
+        const card = createElement("div", "", "card");
+
+        card.appendChild(
+            createElement("h3", formatDate(item.work_date))
+        );
+
+        card.appendChild(
+            createElement(
+                "p",
+                "Horaires : " +
+                item.start_time + " – " + item.end_time
+            )
+        );
+
+        if (item.description) {
+            card.appendChild(
+                createElement("p", item.description)
+            );
+        }
+
+        container.appendChild(card);
+    });
+
+    if (home) {
+        home.replaceChildren();
+
+        data.slice(0, 3).forEach(item => {
+            home.appendChild(
+                createElement(
+                    "p",
+                    formatDate(item.work_date) +
+                    " : " + item.start_time +
+                    " – " + item.end_time
+                )
+            );
+        });
+    }
+}
+
+/* 10. DEMANDES DE CONGES */
+
+$("leaveForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    if (!currentUser) return;
+
+    const start = $("leaveStart").value;
+    const end = $("leaveEnd").value;
+
+    if (end < start) {
+        alert("La date de fin doit être postérieure à la date de début.");
+        return;
+    }
+
+    const request = {
+        user_id: currentUser.id,
+        start_date: start,
+        end_date: end,
+        leave_type: $("leaveType").value,
+        comment: $("leaveComment").value.trim(),
+        status: "pending"
+    };
+
+    const { error } = await supabaseClient
+        .from(TABLES.leaves)
+        .insert(request);
+
+    if (error) {
+        alert("Erreur : " + error.message);
+        return;
+    }
+
+    $("leaveForm").reset();
+
+    alert("Votre demande a été envoyée à la direction.");
+
+    await loadLeaves();
+});
+
+async function loadLeaves() {
+    if (!currentUser) return;
+
+    const { data, error } = await supabaseClient
+        .from(TABLES.leaves)
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+    if (error) return;
+
+    const container = $("leaveHistory");
+    if (!container) return;
+
+    container.replaceChildren();
+
+    (data || []).forEach(item => {
+        const card = createElement("div", "", "history-item");
+
+        card.appendChild(
+            createElement(
+                "h4",
+                item.leave_type || "Demande de congé"
+            )
+        );
+
+        card.appendChild(
+            createElement(
+                "p",
+                formatDate(item.start_date) +
+                " au " + formatDate(item.end_date)
+            )
+        );
+
+        card.appendChild(
+            createElement("p", "Statut : " + item.status)
+        );
+
+        container.appendChild(card);
+    });
+}
+
+/* 11. ECHANGES D'HORAIRES */
+
+$("exchangeForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    if (!currentUser) return;
+
+    const request = {
+        requester_id: currentUser.id,
+        colleague_email: $("colleagueEmail").value.trim(),
+        my_date: $("myExchangeDate").value,
+        my_hours: $("myExchangeHours").value.trim(),
+        colleague_date: $("colleagueDate").value,
+        colleague_hours: $("colleagueHours").value.trim(),
+        comment: $("exchangeComment").value.trim(),
+        status: "pending"
+    };
+
+    const { error } = await supabaseClient
+        .from(TABLES.exchanges)
+        .insert(request);
+
+    if (error) {
+        alert("Erreur lors de l'envoi : " + error.message);
+        return;
+    }
+
+    $("exchangeForm").reset();
+
+    alert("Votre proposition a été enregistrée.");
+
+    await loadExchanges();
+});
+
+async function loadExchanges() {
+    if (!currentUser) return;
+
+    const { data, error } = await supabaseClient
+        .from(TABLES.exchanges)
+        .select("*")
+        .eq("requester_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+    if (error) return;
+
+    const container = $("exchangeHistory");
+    if (!container) return;
+
+    container.replaceChildren();
+
+    (data || []).forEach(item => {
+        const card = createElement("div", "", "history-item");
+
+        card.appendChild(
+            createElement(
+                "h4",
+                "Échange avec " + item.colleague_email
+            )
+        );
+
+        card.appendChild(
+            createElement(
+                "p",
+                formatDate(item.my_date) +
+                " : " + item.my_hours
+            )
+        );
+
+        card.appendChild(
+            createElement(
+                "p",
+                "Horaire souhaité : " + item.colleague_hours
+            )
+        );
+
+        card.appendChild(
+            createElement("p", "Statut : " + item.status)
+        );
+
+        container.appendChild(card);
+    });
+}
+
+/* 12. ADMINISTRATION DES ACCES */
+
+async function loadAccessRequests() {
+    if (!currentProfile || currentProfile.role !== "admin") {
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from(TABLES.profiles)
+        .select("id, full_name, role, status")
+        .eq("status", "pending");
+
+    if (error) {
+        console.error(error.message);
+        return;
+    }
+
+    const container = $("accessRequests");
+    if (!container) return;
+
+    container.replaceChildren();
+
+    if (!data || data.length === 0) {
+        container.appendChild(
+            createElement("p", "Aucune demande en attente.")
+        );
+        return;
+    }
+
+    data.forEach(profile => {
+        const card = createElement("div", "", "request-card");
+
+        card.appendChild(
+            createElement("h3", profile.full_name || "Collaborateur")
+        );
+
+        card.appendChild(
+            createElement("p", "Compte en attente de validation")
+        );
+
+        const actions = createElement("div", "", "request-actions");
+
+        const approve = createElement(
+            "button",
+            "Autoriser l'accès",
+            "approve-button"
+        );
+
+        approve.type = "button";
+        approve.addEventListener("click", () =>
+            updateAccess(profile.id, true)
+        );
+
+        const reject = createElement(
+            "button",
+            "Refuser l'accès",
+            "reject-button"
+        );
+
+        reject.type = "button";
+        reject.addEventListener("click", () =>
+            updateAccess(profile.id, false)
+        );
+
+        actions.append(approve, reject);
+        card.appendChild(actions);
+        container.appendChild(card);
+    });
+}
+
+async function updateAccess(userId, approved) {
+    if (!currentProfile || currentProfile.role !== "admin") {
+        alert("Accès administrateur requis.");
+        return;
+    }
+
+    const { error } = await supabaseClient.rpc(
+        approved ? "approve_user_access" : "reject_user_access",
+        { target_user_id: userId }
+    );
+
+    if (error) {
+        alert("Action impossible : " + error.message);
+        return;
+    }
+
+    alert(
+        approved
+            ? "Accès autorisé."
+            : "Demande refusée."
+    );
+
+    await loadAccessRequests();
+}
+
+/* 13. SURVEILLANCE DE LA SESSION */
+
+supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+        currentUser = null;
+        currentProfile = null;
+        showLogin();
+    }
+});
+
+/* 14. DEMARRAGE */
+
+document.addEventListener("DOMContentLoaded", restoreSession);
+
