@@ -1,7 +1,9 @@
 
-/* SMART COLLABORATEUR
-   Supabase + planning + pointage + comparaison + échanges
-*/
+/* ==========================================================
+   SMART COLLABORATEUR
+   Supabase - Connexion - Planning - Pointage - Congés
+   Échanges d'horaires - Administration
+   ========================================================== */
 
 const SUPABASE_URL = "https://xtqmwvmjzthtpkcakudl.supabase.co";
 const SUPABASE_KEY = "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
@@ -17,6 +19,11 @@ const TABLES = {
   leaves: "leave_requests",
   punches: "time_punches",
   exchanges: "shift_exchange_requests"
+};
+
+const RATES = {
+  grossHourly: 12.51,
+  netHourlyEstimate: 9.90
 };
 
 let currentUser = null;
@@ -53,20 +60,15 @@ function notify(text) {
   window.alert(text);
 }
 
-/* DATES ET HEURES */
-
 function formatDate(value) {
   if (!value) return "Date non renseignée";
 
-  return new Date(`${value}T12:00:00`).toLocaleDateString(
-    "fr-FR",
-    {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric"
-    }
-  );
+  return new Date(`${value}T12:00:00`).toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
 }
 
 function formatTime(value) {
@@ -84,7 +86,6 @@ function timeMinutes(value) {
   if (!value) return 0;
 
   const [h, m] = String(value).slice(0, 5).split(":").map(Number);
-
   return h * 60 + m;
 }
 
@@ -99,48 +100,22 @@ function elapsedMinutes(start, end) {
   );
 }
 
-function localDate(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-
-  return `${y}-${m}-${d}`;
-}
-
-/* CALCUL DES HEURES */
-
 function plannedMinutes(row) {
-  let duration =
-    timeMinutes(row.end_time) -
-    timeMinutes(row.start_time);
+  let duration = timeMinutes(row.end_time) - timeMinutes(row.start_time);
 
   if (duration < 0) duration += 1440;
 
-  return Math.max(
-    0,
-    duration - Number(row.break_minutes ?? 60)
-  );
+  return Math.max(0, duration - Number(row.break_minutes ?? 60));
 }
 
 function actualMinutes(punch) {
-  if (!punch?.clock_in || !punch?.clock_out) {
-    return null;
-  }
+  if (!punch?.clock_in || !punch?.clock_out) return null;
 
-  const total = elapsedMinutes(
-    punch.clock_in,
-    punch.clock_out
-  );
-
-  const pause = elapsedMinutes(
-    punch.break_start,
-    punch.break_end
-  ) ?? 0;
+  const total = elapsedMinutes(punch.clock_in, punch.clock_out);
+  const pause = elapsedMinutes(punch.break_start, punch.break_end) ?? 0;
 
   return Math.max(0, total - pause);
 }
-
-/* STATUTS */
 
 function statusLabel(status) {
   return ({
@@ -164,13 +139,13 @@ function statusClass(status) {
   ].includes(status) ? status : "pending";
 }
 
-/* NAVIGATION */
+/* ==========================================================
+   NAVIGATION
+   ========================================================== */
 
 document.addEventListener("DOMContentLoaded", () => {
-
   $("showRegisterButton")?.addEventListener("click", showRegister);
   $("backToLoginButton")?.addEventListener("click", showLogin);
-
   $("logoutButton")?.addEventListener("click", logout);
 
   document.querySelectorAll("[data-section]").forEach(button => {
@@ -191,11 +166,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  $("refreshComparisonButton")?.addEventListener(
-    "click",
-    loadComparison
-  );
-
+  $("refreshComparisonButton")?.addEventListener("click", loadComparison);
   $("loginForm")?.addEventListener("submit", onLogin);
   $("registerForm")?.addEventListener("submit", onRegister);
   $("leaveForm")?.addEventListener("submit", onLeaveSubmit);
@@ -223,10 +194,7 @@ function showRegister() {
 
 function showTab(tabId) {
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.tab === tabId
-    );
+    button.classList.toggle("active", button.dataset.tab === tabId);
   });
 
   document.querySelectorAll(".tab-panel").forEach(panel => {
@@ -248,15 +216,10 @@ async function showSection(section) {
     "admin"
   ];
 
-  sections.forEach(id => {
-    setVisible(id, id === section);
-  });
+  sections.forEach(id => setVisible(id, id === section));
 
   document.querySelectorAll("[data-section]").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.section === section
-    );
+    button.classList.toggle("active", button.dataset.section === section);
   });
 
   const titles = {
@@ -269,8 +232,9 @@ async function showSection(section) {
     admin: "Administration"
   };
 
-  $("pageTitle").textContent =
-    titles[section] || "SMART COLLABORATEUR";
+  if ($("pageTitle")) {
+    $("pageTitle").textContent = titles[section] || "SMART COLLABORATEUR";
+  }
 
   if (section === "home" || section === "planning") {
     await loadMySchedules();
@@ -300,7 +264,10 @@ async function showSection(section) {
   }
 }
 
-/* CONNEXION ET INSCRIPTION */
+/* ==========================================================
+   AUTHENTIFICATION
+   Colonnes Supabase : nom_complet, rôle, statut
+   ========================================================== */
 
 async function onLogin(event) {
   event.preventDefault();
@@ -320,7 +287,6 @@ async function onLogin(event) {
   }
 
   currentUser = data.user;
-
   await loadCurrentProfile();
 }
 
@@ -336,7 +302,10 @@ async function onRegister(event) {
   }
 
   if (password.length < 8) {
-    return message("registerMessage", "Le mot de passe doit contenir au moins 8 caractères.");
+    return message(
+      "registerMessage",
+      "Le mot de passe doit contenir au moins 8 caractères."
+    );
   }
 
   message("registerMessage", "Création de votre demande…", "success");
@@ -345,7 +314,9 @@ async function onRegister(event) {
     email,
     password,
     options: {
-      data: { full_name: name }
+      data: {
+        nom_complet: name
+      }
     }
   });
 
@@ -355,25 +326,34 @@ async function onRegister(event) {
 
   $("registerForm").reset();
 
-  message(
-    "registerMessage",
-    data.user && !data.session
-      ? "Demande enregistrée. Consultez votre e-mail pour confirmer votre adresse. Votre accès devra ensuite être validé par la direction."
-      : "Votre demande a été enregistrée et doit être validée par la direction.",
-    "success"
-  );
+  if (data.user && !data.session) {
+    message(
+      "registerMessage",
+      "Demande enregistrée. Consultez votre e-mail pour confirmer votre adresse. Votre accès devra ensuite être validé par la direction.",
+      "success"
+    );
+  } else {
+    message(
+      "registerMessage",
+      "Votre demande a été enregistrée et doit être validée par la direction.",
+      "success"
+    );
+  }
 }
 
 async function loadCurrentProfile() {
+  if (!currentUser) return;
+
   const { data, error } = await supabaseClient
     .from(TABLES.profiles)
-    .select("id, full_name, role, status")
+    .select("id, nom_complet, rôle, statut")
     .eq("id", currentUser.id)
     .single();
 
   if (error || !data) {
     await supabaseClient.auth.signOut();
     currentUser = null;
+    currentProfile = null;
     showLogin();
 
     return message(
@@ -384,7 +364,7 @@ async function loadCurrentProfile() {
 
   currentProfile = data;
 
-  if (data.status !== "approved") {
+  if (data.statut !== "approved") {
     await supabaseClient.auth.signOut();
 
     currentUser = null;
@@ -406,27 +386,30 @@ async function openApplication() {
   setVisible("registerPage", false);
   setVisible("app", true);
 
-  const name = currentProfile.full_name || currentUser.email;
+  const name = currentProfile.nom_complet || currentUser.email;
 
-  $("userDisplay").textContent = `Bonjour, ${name}`;
+  if ($("userDisplay")) {
+    $("userDisplay").textContent = `Bonjour, ${name}`;
+  }
 
-  $("profileName").textContent = `Nom : ${name}`;
-  $("profileEmail").textContent = `Adresse e-mail : ${currentUser.email}`;
+  if ($("profileName")) {
+    $("profileName").textContent = `Nom : ${name}`;
+  }
 
-  $("profileRole").textContent =
-    `Fonction : ${
-      currentProfile.role === "admin"
-        ? "Administrateur"
-        : "Collaborateur"
-    }`;
+  if ($("profileEmail")) {
+    $("profileEmail").textContent = `Adresse e-mail : ${currentUser.email}`;
+  }
 
-  setVisible(
-    "adminMenu",
-    currentProfile.role === "admin"
-  );
+  const isAdmin = currentProfile["rôle"] === "admin";
+
+  if ($("profileRole")) {
+    $("profileRole").textContent =
+      `Fonction : ${isAdmin ? "Administrateur" : "Collaborateur"}`;
+  }
+
+  setVisible("adminMenu", isAdmin);
 
   await showSection("home");
-
   startLiveClock();
 }
 
@@ -440,18 +423,21 @@ async function logout() {
   currentUser = null;
   currentProfile = null;
 
-  if (liveClockTimer) clearInterval(liveClockTimer);
+  if (liveClockTimer) {
+    clearInterval(liveClockTimer);
+  }
 
   showLogin();
 }
 
 async function restoreSession() {
-  const { data } = await supabaseClient.auth.getSession();
+  const { data, error } = await supabaseClient.auth.getSession();
 
-  if (!data.session) return showLogin();
+  if (error || !data.session) {
+    return showLogin();
+  }
 
   currentUser = data.session.user;
-
   await loadCurrentProfile();
 }
 
@@ -463,7 +449,21 @@ supabaseClient.auth.onAuthStateChange(event => {
   }
 });
 
-/* MON PLANNING */
+/* ==========================================================
+   DATES
+   ========================================================== */
+
+function localDate(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+
+  return `${y}-${m}-${d}`;
+}
+
+/* ==========================================================
+   PLANNING PERSONNEL
+   ========================================================== */
 
 async function loadMySchedules() {
   if (!currentUser) return;
@@ -477,9 +477,11 @@ async function loadMySchedules() {
   if (error) {
     console.error("Planning personnel", error);
 
-    $("mySchedule").replaceChildren(
-      el("p", "Impossible de charger votre planning. Vérifiez les droits d'accès Supabase.", "muted")
-    );
+    if ($("mySchedule")) {
+      $("mySchedule").replaceChildren(
+        el("p", "Impossible de charger votre planning. Vérifiez les droits Supabase.", "muted")
+      );
+    }
 
     return;
   }
@@ -493,7 +495,6 @@ async function loadMySchedules() {
 
 function renderScheduleList() {
   const box = $("mySchedule");
-
   if (!box) return;
 
   box.replaceChildren();
@@ -534,7 +535,6 @@ function renderScheduleList() {
 
 function renderHomeSchedule() {
   const box = $("homeSchedule");
-
   if (!box) return;
 
   box.replaceChildren();
@@ -573,7 +573,9 @@ function renderHomeSchedule() {
   });
 }
 
-/* PLANNING COLLECTIF */
+/* ==========================================================
+   PLANNING COLLECTIF
+   ========================================================== */
 
 async function loadTeamSchedules() {
   if (!currentUser) return;
@@ -605,19 +607,16 @@ async function loadTeamSchedules() {
   }
 
   const rows = data || [];
-
-  const ids = [
-    ...new Set(rows.map(row => row.user_id).filter(Boolean))
-  ];
+  const ids = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
 
   let profiles = [];
 
   if (ids.length) {
     const result = await supabaseClient
       .from(TABLES.profiles)
-      .select("id,full_name,status")
+      .select("id,nom_complet,statut")
       .in("id", ids)
-      .eq("status", "approved");
+      .eq("statut", "approved");
 
     if (!result.error) {
       profiles = result.data || [];
@@ -627,7 +626,7 @@ async function loadTeamSchedules() {
   const names = new Map(
     profiles.map(profile => [
       profile.id,
-      profile.full_name || "Collaborateur"
+      profile.nom_complet || "Collaborateur"
     ])
   );
 
@@ -638,49 +637,52 @@ async function loadTeamSchedules() {
       colleague_name: names.get(row.user_id)
     }));
 
-  if (box) {
-    box.replaceChildren();
+  if (!box) return;
 
-    if (!teamSchedules.length) {
-      box.append(
-        el("p", "Aucun créneau collectif disponible.", "muted")
-      );
+  box.replaceChildren();
+
+  if (!teamSchedules.length) {
+    box.append(el("p", "Aucun créneau collectif disponible.", "muted"));
+  }
+
+  teamSchedules.forEach(row => {
+    const card = el("article", "", "team-shift");
+
+    card.append(el("h3", formatDate(row.work_date)));
+    card.append(el("p", row.colleague_name, "person"));
+
+    card.append(
+      el(
+        "span",
+        `${formatTime(row.start_time)} – ${formatTime(row.end_time)}`,
+        "schedule-time"
+      )
+    );
+
+    if (row.description) {
+      card.append(el("p", row.description, "muted"));
     }
 
-    teamSchedules.forEach(row => {
-      const card = el("article", "", "team-shift");
-
-      card.append(el("h3", formatDate(row.work_date)));
-      card.append(el("p", row.colleague_name, "person"));
-
-      card.append(
-        el(
-          "span",
-          `${formatTime(row.start_time)} – ${formatTime(row.end_time)}`,
-          "schedule-time"
-        )
-      );
-
-      if (row.description) {
-        card.append(el("p", row.description, "muted"));
-      }
-
-      box.append(card);
-    });
-  }
+    box.append(card);
+  });
 }
 
-/* POINTEUSE */
+/* ==========================================================
+   POINTEUSE
+   ========================================================== */
 
 function startLiveClock() {
   const tick = () => {
     const now = new Date();
 
-    $("liveClock").textContent =
-      now.toLocaleTimeString("fr-FR");
+    if ($("liveClock")) {
+      $("liveClock").textContent = now.toLocaleTimeString("fr-FR");
+    }
 
-    $("punchDateLabel").textContent =
-      `Ma journée du ${formatDate(localDate())}`;
+    if ($("punchDateLabel")) {
+      $("punchDateLabel").textContent =
+        `Ma journée du ${formatDate(localDate())}`;
+    }
   };
 
   tick();
@@ -707,17 +709,15 @@ async function loadTodayPunch() {
 
     message(
       "punchMessage",
-      "Pointeuse non configurée ou accès refusé. Vérifiez la configuration SQL."
+      "Pointeuse non configurée ou accès refusé. Vérifiez la table time_punches."
     );
 
     todayPunch = null;
     renderPunch();
-
     return;
   }
 
   todayPunch = data;
-
   renderPunch();
 }
 
@@ -728,18 +728,26 @@ function renderPunch() {
   const breakStarted = !!p.break_start && !p.break_end;
   const finished = !!p.clock_out;
 
-  $("clockInButton").disabled = started;
+  if ($("clockInButton")) {
+    $("clockInButton").disabled = started;
+  }
 
-  $("breakStartButton").disabled =
-    !started || breakStarted || !!p.break_end || finished;
+  if ($("breakStartButton")) {
+    $("breakStartButton").disabled =
+      !started || breakStarted || !!p.break_end || finished;
+  }
 
-  $("breakEndButton").disabled =
-    !breakStarted || finished;
+  if ($("breakEndButton")) {
+    $("breakEndButton").disabled = !breakStarted || finished;
+  }
 
-  $("clockOutButton").disabled =
-    !started || breakStarted || finished;
+  if ($("clockOutButton")) {
+    $("clockOutButton").disabled =
+      !started || breakStarted || finished;
+  }
 
   const box = $("todayPunchSummary");
+  if (!box) return;
 
   box.replaceChildren();
 
@@ -753,8 +761,9 @@ function renderPunch() {
   lines.forEach(([label, value]) => {
     const line = el("div", "", "punch-line");
 
+    line.append(el("span", label));
+
     line.append(
-      el("span", label),
       el(
         "strong",
         value
@@ -785,30 +794,28 @@ async function savePunch(field) {
 
   if (
     field === "break_start" &&
-    (
-      !todayPunch?.clock_in ||
+    (!todayPunch?.clock_in ||
       todayPunch.break_start ||
       todayPunch.break_end ||
-      todayPunch.clock_out
-    )
-  ) return;
+      todayPunch.clock_out)
+  ) {
+    return;
+  }
 
   if (
     field === "break_end" &&
-    (
-      !todayPunch?.break_start ||
+    (!todayPunch?.break_start ||
       todayPunch.break_end ||
-      todayPunch.clock_out
-    )
-  ) return;
+      todayPunch.clock_out)
+  ) {
+    return;
+  }
 
   if (
     field === "clock_out" &&
-    (
-      !todayPunch?.clock_in ||
+    (!todayPunch?.clock_in ||
       todayPunch.clock_out ||
-      (todayPunch.break_start && !todayPunch.break_end)
-    )
+      (todayPunch.break_start && !todayPunch.break_end))
   ) {
     return message(
       "punchMessage",
@@ -826,7 +833,6 @@ async function savePunch(field) {
 
   if (error) {
     console.error(error);
-
     return message(
       "punchMessage",
       `Pointage impossible : ${error.message}`
@@ -835,28 +841,24 @@ async function savePunch(field) {
 
   todayPunch = data;
 
-  message(
-    "punchMessage",
-    "Pointage enregistré.",
-    "success"
-  );
+  message("punchMessage", "Pointage enregistré.", "success");
 
   renderPunch();
-
   await loadComparison();
   updateHomeStats();
 }
 
-/* COMPARAISON AUTOMATIQUE DES HEURES */
+/* ==========================================================
+   COMPARAISON DES HEURES PRÉVUES ET RÉELLES
+   ========================================================== */
 
 async function loadComparison() {
   if (!currentUser) return;
 
   const rowsBox = $("comparisonRows");
-
   if (!rowsBox) return;
 
-  const dates = mySchedules.map(row => row.work_date);
+  const dates = mySchedules.map(schedule => schedule.work_date);
 
   if (!dates.length) {
     rowsBox.replaceChildren();
@@ -868,7 +870,9 @@ async function loadComparison() {
     tr.append(td);
     rowsBox.append(tr);
 
-    $("comparisonTotal").textContent = "";
+    if ($("comparisonTotal")) {
+      $("comparisonTotal").textContent = "";
+    }
 
     return;
   }
@@ -898,10 +902,7 @@ async function loadComparison() {
   }
 
   const punchMap = new Map(
-    (data || []).map(punch => [
-      punch.work_date,
-      punch
-    ])
+    (data || []).map(punch => [punch.work_date, punch])
   );
 
   rowsBox.replaceChildren();
@@ -912,17 +913,12 @@ async function loadComparison() {
 
   mySchedules.forEach(schedule => {
     const punch = punchMap.get(schedule.work_date);
-
     const planned = plannedMinutes(schedule);
 
     plannedTotal += planned;
 
-    const actual = punch
-      ? actualMinutes(punch)
-      : null;
-
-    const breakPlanned =
-      Number(schedule.break_minutes ?? 60);
+    const actual = punch ? actualMinutes(punch) : null;
+    const breakPlanned = Number(schedule.break_minutes ?? 60);
 
     const breakActual =
       punch?.break_start && punch?.break_end
@@ -934,37 +930,22 @@ async function loadComparison() {
       actualKnown++;
     }
 
-    const difference =
-      actual === null
-        ? null
-        : actual - planned;
+    const diff = actual === null ? null : actual - planned;
 
     const tr = document.createElement("tr");
 
     const cells = [
       formatDate(schedule.work_date),
-
       `${formatTime(schedule.start_time)}–${formatTime(schedule.end_time)} (${formatDuration(planned)})`,
-
       `${breakPlanned} min`,
-
-      actual === null
-        ? "Pointage incomplet"
-        : formatDuration(actual),
-
-      breakActual === null
-        ? "—"
-        : `${breakActual} min`,
-
-      difference === null
-        ? "—"
-        : formatDuration(difference),
-
+      actual === null ? "Pointage incomplet" : formatDuration(actual),
+      breakActual === null ? "—" : `${breakActual} min`,
+      diff === null ? "—" : formatDuration(diff),
       actual === null
         ? "En attente du départ"
-        : difference > 0
+        : diff > 0
           ? "Au-dessus du prévu"
-          : difference < 0
+          : diff < 0
             ? "En dessous du prévu"
             : "Conforme"
     ];
@@ -974,11 +955,11 @@ async function loadComparison() {
 
       if (index === 5) {
         td.className =
-          difference === null
+          diff === null
             ? "delta-neutral"
-            : difference > 0
+            : diff > 0
               ? "delta-positive"
-              : difference < 0
+              : diff < 0
                 ? "delta-negative"
                 : "delta-neutral";
       }
@@ -991,7 +972,6 @@ async function loadComparison() {
 
   const completeSchedules = mySchedules.filter(schedule => {
     const punch = punchMap.get(schedule.work_date);
-
     return punch && actualMinutes(punch) !== null;
   });
 
@@ -1000,40 +980,42 @@ async function loadComparison() {
     0
   );
 
-  const totalDifference = actualTotal - plannedComplete;
+  const totalDiff = actualTotal - plannedComplete;
 
-  $("comparisonTotal").replaceChildren();
-
-  $("comparisonTotal").append(
-    el("span", "Total prévu : "),
-    el("strong", formatDuration(plannedTotal)),
-    el(
-      "span",
-      `Total réel pointé : ${formatDuration(actualTotal)} (${actualKnown} journée(s) complète(s))`
-    ),
-    el(
-      "span",
-      `Écart sur journées complètes : ${formatDuration(totalDifference)}`
-    )
-  );
+  if ($("comparisonTotal")) {
+    $("comparisonTotal").replaceChildren(
+      el("span", "Total prévu : "),
+      el("strong", formatDuration(plannedTotal)),
+      el(
+        "span",
+        `Total réel pointé : ${formatDuration(actualTotal)} (${actualKnown} journée(s) complète(s))`
+      ),
+      el("span", `Écart sur journées complètes : ${formatDuration(totalDiff)}`),
+      el(
+        "span",
+        `Estimation brut : ${(actualTotal / 60 * RATES.grossHourly).toFixed(2).replace(".", ",")} €`
+      ),
+      el(
+        "span",
+        `Estimation net : ${(actualTotal / 60 * RATES.netHourlyEstimate).toFixed(2).replace(".", ",")} €`
+      )
+    );
+  }
 
   updateHomeStats();
 }
 
 function updateHomeStats() {
   const weekStart = new Date();
-
   const day = (weekStart.getDay() + 6) % 7;
 
   weekStart.setDate(weekStart.getDate() - day);
 
   const weekEnd = new Date(weekStart);
-
   weekEnd.setDate(weekStart.getDate() + 6);
 
   const weekRows = mySchedules.filter(schedule => {
     const date = new Date(`${schedule.work_date}T12:00:00`);
-
     return date >= weekStart && date <= weekEnd;
   });
 
@@ -1042,8 +1024,9 @@ function updateHomeStats() {
     0
   );
 
-  $("homePlannedHours").textContent =
-    formatDuration(planned);
+  if ($("homePlannedHours")) {
+    $("homePlannedHours").textContent = formatDuration(planned);
+  }
 
   if (!currentUser) return;
 
@@ -1054,7 +1037,6 @@ function updateHomeStats() {
     .gte("work_date", localDate(weekStart))
     .lte("work_date", localDate(weekEnd))
     .then(({ data, error }) => {
-
       if (error) return;
 
       const complete = (data || []).filter(
@@ -1068,24 +1050,24 @@ function updateHomeStats() {
 
       const plannedComplete = weekRows
         .filter(schedule =>
-          complete.some(punch =>
-            punch.work_date === schedule.work_date
-          )
+          complete.some(punch => punch.work_date === schedule.work_date)
         )
-        .reduce(
-          (sum, schedule) => sum + plannedMinutes(schedule),
-          0
-        );
+        .reduce((sum, schedule) => sum + plannedMinutes(schedule), 0);
 
-      $("homeActualHours").textContent =
-        formatDuration(actual);
+      if ($("homeActualHours")) {
+        $("homeActualHours").textContent = formatDuration(actual);
+      }
 
-      $("homeDifference").textContent =
-        formatDuration(actual - plannedComplete);
+      if ($("homeDifference")) {
+        $("homeDifference").textContent =
+          formatDuration(actual - plannedComplete);
+      }
     });
 }
 
-/* CONGES */
+/* ==========================================================
+   CONGÉS ET ABSENCES
+   ========================================================== */
 
 async function onLeaveSubmit(event) {
   event.preventDefault();
@@ -1094,6 +1076,10 @@ async function onLeaveSubmit(event) {
 
   const start = $("leaveStart").value;
   const end = $("leaveEnd").value;
+
+  if (!start || !end) {
+    return message("leaveMessage", "Veuillez choisir les deux dates.");
+  }
 
   if (end < start) {
     return message(
@@ -1122,16 +1108,14 @@ async function onLeaveSubmit(event) {
 
   $("leaveForm").reset();
 
-  message(
-    "leaveMessage",
-    "Votre demande a été envoyée.",
-    "success"
-  );
+  message("leaveMessage", "Votre demande a été envoyée.", "success");
 
   await loadLeaves();
 }
 
 async function loadLeaves() {
+  if (!currentUser) return;
+
   const { data, error } = await supabaseClient
     .from(TABLES.leaves)
     .select("*")
@@ -1139,6 +1123,7 @@ async function loadLeaves() {
     .order("created_at", { ascending: false });
 
   const box = $("leaveHistory");
+  if (!box) return;
 
   box.replaceChildren();
 
@@ -1157,17 +1142,14 @@ async function loadLeaves() {
   data.forEach(item => {
     const card = el("article", "", "history-item");
 
+    card.append(el("h4", item.leave_type || "Demande de congé"));
+
     card.append(
-      el("h4", item.leave_type || "Demande de congé"),
-      el(
-        "p",
-        `${formatDate(item.start_date)} au ${formatDate(item.end_date)}`
-      ),
-      el(
-        "span",
-        statusLabel(item.status),
-        `status ${statusClass(item.status)}`
-      )
+      el("p", `${formatDate(item.start_date)} au ${formatDate(item.end_date)}`)
+    );
+
+    card.append(
+      el("span", statusLabel(item.status), `status ${statusClass(item.status)}`)
     );
 
     if (item.comment) {
@@ -1178,27 +1160,41 @@ async function loadLeaves() {
   });
 }
 
-/* FORMULAIRE D'ECHANGE D'HORAIRES */
+/* ==========================================================
+   ÉCHANGES D'HORAIRES
+   Sélection de créneaux existants du planning collectif
+   ========================================================== */
 
 async function loadExchangeFormOptions() {
-  const mine = mySchedules.length
-    ? mySchedules
-    : (
-        await supabaseClient
-          .from(TABLES.schedules)
-          .select("id,user_id,work_date,start_time,end_time,break_minutes")
-          .eq("user_id", currentUser.id)
-          .order("work_date")
-      ).data || [];
+  if (!currentUser) return;
+
+  if (!mySchedules.length) {
+    const result = await supabaseClient
+      .from(TABLES.schedules)
+      .select("id,user_id,work_date,start_time,end_time,break_minutes")
+      .eq("user_id", currentUser.id)
+      .order("work_date");
+
+    if (result.error) {
+      return message(
+        "exchangeMessage",
+        "Impossible de charger vos créneaux."
+      );
+    }
+
+    mySchedules = result.data || [];
+  }
 
   const mySelect = $("myShiftSelect");
   const colleagueSelect = $("colleagueShiftSelect");
+
+  if (!mySelect || !colleagueSelect) return;
 
   mySelect.replaceChildren(
     new Option("Choisir l'un de mes créneaux", "")
   );
 
-  mine
+  mySchedules
     .filter(schedule => schedule.work_date >= localDate())
     .forEach(schedule => {
       mySelect.add(
@@ -1228,7 +1224,7 @@ async function loadExchangeFormOptions() {
     });
 
   const preview = () => {
-    const a = mine.find(
+    const a = mySchedules.find(
       schedule => schedule.id === mySelect.value
     );
 
@@ -1237,9 +1233,11 @@ async function loadExchangeFormOptions() {
     );
 
     const box = $("exchangePreview");
+    if (!box) return;
 
     if (!a || !b) {
-      return box.classList.add("hidden");
+      box.classList.add("hidden");
+      return;
     }
 
     box.classList.remove("hidden");
@@ -1251,8 +1249,6 @@ async function loadExchangeFormOptions() {
   mySelect.onchange = preview;
   colleagueSelect.onchange = preview;
 }
-
-/* ENVOI D'UNE DEMANDE D'ECHANGE */
 
 async function onExchangeSubmit(event) {
   event.preventDefault();
@@ -1310,8 +1306,7 @@ async function onExchangeSubmit(event) {
   }
 
   $("exchangeForm").reset();
-
-  $("exchangePreview").classList.add("hidden");
+  $("exchangePreview")?.classList.add("hidden");
 
   message(
     "exchangeMessage",
@@ -1322,19 +1317,18 @@ async function onExchangeSubmit(event) {
   await loadExchanges();
 }
 
-/* SUIVI DES ECHANGES */
-
 async function loadExchanges() {
+  if (!currentUser) return;
+
   const box = $("exchangeHistory");
+  if (!box) return;
 
   box.replaceChildren();
 
   const { data, error } = await supabaseClient
     .from(TABLES.exchanges)
     .select("id,requester_id,colleague_id,requester_schedule_id,colleague_schedule_id,comment,status,created_at")
-    .or(
-      `requester_id.eq.${currentUser.id},colleague_id.eq.${currentUser.id}`
-    )
+    .or(`requester_id.eq.${currentUser.id},colleague_id.eq.${currentUser.id}`)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -1344,30 +1338,20 @@ async function loadExchanges() {
   }
 
   if (!data?.length) {
-    return box.append(
-      el("p", "Aucune demande d'échange.", "muted")
-    );
+    return box.append(el("p", "Aucune demande d'échange.", "muted"));
   }
 
   const ids = [
-    ...new Set(
-      data.flatMap(row => [
-        row.requester_id,
-        row.colleague_id
-      ])
-    )
+    ...new Set(data.flatMap(row => [row.requester_id, row.colleague_id]))
   ];
 
   const prof = await supabaseClient
     .from(TABLES.profiles)
-    .select("id,full_name")
+    .select("id,nom_complet")
     .in("id", ids);
 
   const names = new Map(
-    (prof.data || []).map(profile => [
-      profile.id,
-      profile.full_name
-    ])
+    (prof.data || []).map(profile => [profile.id, profile.nom_complet])
   );
 
   const schedIds = [
@@ -1385,10 +1369,7 @@ async function loadExchanges() {
     .in("id", schedIds);
 
   const shifts = new Map(
-    (sched.data || []).map(schedule => [
-      schedule.id,
-      schedule
-    ])
+    (sched.data || []).map(schedule => [schedule.id, schedule])
   );
 
   data.forEach(row => {
@@ -1397,16 +1378,12 @@ async function loadExchanges() {
     const mine = row.requester_id === currentUser.id;
 
     const otherName =
-      names.get(
-        mine ? row.colleague_id : row.requester_id
-      ) || "Collègue";
+      names.get(mine ? row.colleague_id : row.requester_id) || "Collègue";
 
     const a = shifts.get(row.requester_schedule_id);
     const b = shifts.get(row.colleague_schedule_id);
 
-    card.append(
-      el("h4", `Échange avec ${otherName}`)
-    );
+    card.append(el("h4", `Échange avec ${otherName}`));
 
     if (a) {
       card.append(
@@ -1427,11 +1404,7 @@ async function loadExchanges() {
     }
 
     card.append(
-      el(
-        "span",
-        statusLabel(row.status),
-        `status ${statusClass(row.status)}`
-      )
+      el("span", statusLabel(row.status), `status ${statusClass(row.status)}`)
     );
 
     if (row.comment) {
@@ -1443,17 +1416,11 @@ async function loadExchanges() {
 
       const yes = el("button", "Accepter");
       yes.className = "approve-button";
-
-      yes.addEventListener("click", () => {
-        respondExchange(row.id, true);
-      });
+      yes.addEventListener("click", () => respondExchange(row.id, true));
 
       const no = el("button", "Refuser");
       no.className = "reject-button";
-
-      no.addEventListener("click", () => {
-        respondExchange(row.id, false);
-      });
+      no.addEventListener("click", () => respondExchange(row.id, false));
 
       actions.append(yes, no);
       card.append(actions);
@@ -1485,12 +1452,15 @@ async function respondExchange(id, accepted) {
   await loadExchanges();
 }
 
-/* VALIDATION PAR LA DIRECTION */
+/* ==========================================================
+   ADMINISTRATION DES ÉCHANGES
+   ========================================================== */
 
 async function loadAdminExchanges() {
-  if (currentProfile?.role !== "admin") return;
+  if (currentProfile?.["rôle"] !== "admin") return;
 
   const box = $("adminExchangeRequests");
+  if (!box) return;
 
   box.replaceChildren();
 
@@ -1513,24 +1483,16 @@ async function loadAdminExchanges() {
   }
 
   const ids = [
-    ...new Set(
-      data.flatMap(row => [
-        row.requester_id,
-        row.colleague_id
-      ])
-    )
+    ...new Set(data.flatMap(row => [row.requester_id, row.colleague_id]))
   ];
 
   const prof = await supabaseClient
     .from(TABLES.profiles)
-    .select("id,full_name")
+    .select("id,nom_complet")
     .in("id", ids);
 
   const names = new Map(
-    (prof.data || []).map(profile => [
-      profile.id,
-      profile.full_name
-    ])
+    (prof.data || []).map(profile => [profile.id, profile.nom_complet])
   );
 
   data.forEach(row => {
@@ -1555,21 +1517,14 @@ async function loadAdminExchanges() {
 
     const yes = el("button", "Valider l'échange");
     yes.className = "approve-button";
-
-    yes.addEventListener("click", () => {
-      approveExchange(row.id, true);
-    });
+    yes.addEventListener("click", () => approveExchange(row.id, true));
 
     const no = el("button", "Refuser");
     no.className = "reject-button";
-
-    no.addEventListener("click", () => {
-      approveExchange(row.id, false);
-    });
+    no.addEventListener("click", () => approveExchange(row.id, false));
 
     actions.append(yes, no);
     card.append(actions);
-
     box.append(card);
   });
 }
@@ -1598,19 +1553,22 @@ async function approveExchange(id, approved) {
   await loadTeamSchedules();
 }
 
-/* ADMINISTRATION DES ACCES */
+/* ==========================================================
+   ADMINISTRATION DES COMPTES
+   ========================================================== */
 
 async function loadAccessRequests() {
-  if (currentProfile?.role !== "admin") return;
+  if (currentProfile?.["rôle"] !== "admin") return;
 
   const box = $("accessRequests");
+  if (!box) return;
 
   box.replaceChildren();
 
   const { data, error } = await supabaseClient
     .from(TABLES.profiles)
-    .select("id,full_name,role,status")
-    .eq("status", "pending");
+    .select("id,nom_complet,rôle,statut")
+    .eq("statut", "pending");
 
   if (error) {
     return box.append(
@@ -1628,7 +1586,7 @@ async function loadAccessRequests() {
     const card = el("article", "", "request-card");
 
     card.append(
-      el("h3", profile.full_name || "Collaborateur"),
+      el("h3", profile.nom_complet || "Collaborateur"),
       el("p", "Compte en attente de validation")
     );
 
@@ -1636,21 +1594,14 @@ async function loadAccessRequests() {
 
     const yes = el("button", "Autoriser l'accès");
     yes.className = "approve-button";
-
-    yes.addEventListener("click", () => {
-      updateAccess(profile.id, true);
-    });
+    yes.addEventListener("click", () => updateAccess(profile.id, true));
 
     const no = el("button", "Refuser l'accès");
     no.className = "reject-button";
-
-    no.addEventListener("click", () => {
-      updateAccess(profile.id, false);
-    });
+    no.addEventListener("click", () => updateAccess(profile.id, false));
 
     actions.append(yes, no);
     card.append(actions);
-
     box.append(card);
   });
 }
@@ -1679,3 +1630,4 @@ async function updateAccess(userId, approved) {
 
   await loadAccessRequests();
 }
+
