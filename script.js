@@ -1,9 +1,11 @@
-/* SMART COLLABORATEUR
-   Supabase + planning + pointage + comparaison + échanges
-*/
+
+/* =========================================================
+   SMART COLLABORATEUR - LA MAISON BLEUE
+   Connexion + profils + planning prévisionnel + administration
+   ========================================================= */
 
 const SUPABASE_URL = "https://xtqmwvmjzthtpkcakudl.supabase.co";
-const SUPABASE_KEY = "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
+const SUPABASE_KEY = "sb_publishable_sx20iwBd4HjGqBGjpgOSYQ_5J0-xBO9";
 
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
@@ -22,7 +24,6 @@ let currentUser = null;
 let currentProfile = null;
 let mySchedules = [];
 let teamSchedules = [];
-let todayPunch = null;
 let liveClockTimer = null;
 
 const $ = id => document.getElementById(id);
@@ -41,105 +42,52 @@ function setVisible(id, visible) {
 function message(id, text, type = "error") {
   const node = $(id);
   if (!node) return;
-
   node.textContent = text;
-  node.className = `message ${
-    type === "success" ? "message-success" : "message-error"
-  }`;
+  node.className = `message ${type === "success" ? "message-success" : "message-error"}`;
 }
 
 function notify(text) {
   window.alert(text);
 }
 
-/* DATES ET HEURES */
+function localDate(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 function formatDate(value) {
   if (!value) return "Date non renseignée";
-
-  return new Date(${value}T12:00:00).toLocaleDateString(
-    "fr-FR",
-    {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric"
-    }
-  );
+  return new Date(`${value}T12:00:00`).toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
 }
 
 function formatTime(value) {
   return value ? String(value).slice(0, 5) : "—";
 }
 
-function formatDuration(minutes) {
-  const sign = minutes < 0 ? "−" : "";
-  const abs = Math.abs(Math.round(minutes));
-
-  return ${sign}${Math.floor(abs / 60)}h${String(abs % 60).padStart(2, "0")};
-}
-
 function timeMinutes(value) {
   if (!value) return 0;
-
   const [h, m] = String(value).slice(0, 5).split(":").map(Number);
-
   return h * 60 + m;
 }
 
-function elapsedMinutes(start, end) {
-  if (!start || !end) return null;
-
-  return Math.max(
-    0,
-    Math.round(
-      (new Date(end).getTime() - new Date(start).getTime()) / 60000
-    )
-  );
+function formatDuration(minutes) {
+  const sign = minutes < 0 ? "−" : "";
+  const abs = Math.abs(Math.round(minutes));
+  return `${sign}${Math.floor(abs / 60)}h${String(abs % 60).padStart(2, "0")}`;
 }
-
-function localDate(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-
-  return ${y}-${m}-${d};
-}
-
-/* CALCUL DES HEURES */
 
 function plannedMinutes(row) {
-  let duration =
-    timeMinutes(row.end_time) -
-    timeMinutes(row.start_time);
-
+  let duration = timeMinutes(row.end_time) - timeMinutes(row.start_time);
   if (duration < 0) duration += 1440;
-
-  return Math.max(
-    0,
-    duration - Number(row.break_minutes ?? 60)
-  );
+  return Math.max(0, duration - Number(row.break_minutes ?? 60));
 }
-
-function actualMinutes(punch) {
-  if (!punch?.clock_in || !punch?.clock_out) {
-    return null;
-  }
-
-  const total = elapsedMinutes(
-    punch.clock_in,
-    punch.clock_out
-  );
-
-  const pause = elapsedMinutes(
-    punch.break_start,
-    punch.break_end
-  ) ?? 0;
-
-  return Math.max(0, total - pause);
-}
-
-/* STATUTS */
 
 function statusLabel(status) {
   return ({
@@ -152,53 +100,35 @@ function statusLabel(status) {
   })[status] || status || "Non renseigné";
 }
 
-function statusClass(status) {
-  return [
-    "pending",
-    "pending_colleague",
-    "pending_admin",
-    "accepted",
-    "approved",
-    "rejected"
-  ].includes(status) ? status : "pending";
+function isAdmin() {
+  return currentProfile?.role === "admin" &&
+         currentProfile?.status === "approved";
 }
 
-/* NAVIGATION */
+/* =========================================================
+   DÉMARRAGE ET NAVIGATION
+   ========================================================= */
 
 document.addEventListener("DOMContentLoaded", () => {
-
   $("showRegisterButton")?.addEventListener("click", showRegister);
   $("backToLoginButton")?.addEventListener("click", showLogin);
-
   $("logoutButton")?.addEventListener("click", logout);
 
   document.querySelectorAll("[data-section]").forEach(button => {
-    button.addEventListener("click", () => {
-      showSection(button.dataset.section);
-    });
+    button.addEventListener("click", () => showSection(button.dataset.section));
   });
 
   document.querySelectorAll("[data-go]").forEach(button => {
-    button.addEventListener("click", () => {
-      showSection(button.dataset.go);
-    });
+    button.addEventListener("click", () => showSection(button.dataset.go));
   });
 
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.addEventListener("click", () => {
-      showTab(button.dataset.tab);
-    });
+    button.addEventListener("click", () => showTab(button.dataset.tab));
   });
-
-  $("refreshComparisonButton")?.addEventListener(
-    "click",
-    loadComparison
-  );
 
   $("loginForm")?.addEventListener("submit", onLogin);
   $("registerForm")?.addEventListener("submit", onRegister);
-  $("leaveForm")?.addEventListener("submit", onLeaveSubmit);
-  $("exchangeForm")?.addEventListener("submit", onExchangeSubmit);
+  $("refreshComparisonButton")?.addEventListener("click", loadComparison);
 
   $("clockInButton")?.addEventListener("click", () => savePunch("clock_in"));
   $("breakStartButton")?.addEventListener("click", () => savePunch("break_start"));
@@ -221,15 +151,12 @@ function showRegister() {
 }
 
 function showTab(tabId) {
-  document.querySelectorAll("[data-tab]").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.tab === tabId
-    );
+  document.querySelectorAll("[data-tab]").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === tabId);
   });
 
-  document.querySelectorAll(".tab-panel").forEach(panel => {
-    panel.classList.toggle("hidden", panel.id !== tabId);
+  document.querySelectorAll(".tab-panel").forEach(p => {
+    p.classList.toggle("hidden", p.id !== tabId);
   });
 
   if (tabId === "comparisonPanel") loadComparison();
@@ -238,24 +165,14 @@ function showTab(tabId) {
 
 async function showSection(section) {
   const sections = [
-    "home",
-    "planning",
-    "team",
-    "leave",
-    "exchange",
-    "profile",
-    "admin"
+    "home", "planning", "team", "leave",
+    "exchange", "profile", "admin"
   ];
 
-  sections.forEach(id => {
-    setVisible(id, id === section);
-  });
+  sections.forEach(id => setVisible(id, id === section));
 
-  document.querySelectorAll("[data-section]").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.section === section
-    );
+  document.querySelectorAll("[data-section]").forEach(b => {
+    b.classList.toggle("active", b.dataset.section === section);
   });
 
   const titles = {
@@ -268,8 +185,7 @@ async function showSection(section) {
     admin: "Administration"
   };
 
-  $("pageTitle").textContent =
-    titles[section] || "SMART COLLABORATEUR";
+  $("pageTitle").textContent = titles[section] || "SMART COLLABORATEUR";
 
   if (section === "home" || section === "planning") {
     await loadMySchedules();
@@ -279,27 +195,30 @@ async function showSection(section) {
     await loadTeamSchedules();
   }
 
-  if (section === "leave") {
-    await loadLeaves();
-  }
-
-  if (section === "exchange") {
-    await loadExchangeFormOptions();
-    await loadExchanges();
-  }
-
   if (section === "planning") {
     showTab("plannedPanel");
     await loadTodayPunch();
   }
 
-  if (section === "admin") {
+  if (section === "admin" && isAdmin()) {
+    createAdminScheduleForm();
+    await loadAdminEmployees();
+    await loadAdminSchedules();
     await loadAccessRequests();
     await loadAdminExchanges();
   }
+
+  if (section === "leave") await loadLeaves();
+
+  if (section === "exchange") {
+    await loadExchangeFormOptions();
+    await loadExchanges();
+  }
 }
 
-/* CONNEXION ET INSCRIPTION */
+/* =========================================================
+   CONNEXION ET COMPTES
+   ========================================================= */
 
 async function onLogin(event) {
   event.preventDefault();
@@ -312,14 +231,10 @@ async function onLogin(event) {
   });
 
   if (error) {
-    return message(
-      "loginMessage",
-      "Connexion impossible. Vérifiez votre adresse e-mail et votre mot de passe."
-    );
+    return message("loginMessage", "Connexion impossible : vérifiez votre adresse e-mail et votre mot de passe.");
   }
 
   currentUser = data.user;
-
   await loadCurrentProfile();
 }
 
@@ -349,7 +264,7 @@ async function onRegister(event) {
   });
 
   if (error) {
-    return message("registerMessage", Erreur : ${error.message});
+    return message("registerMessage", `Erreur : ${error.message}`);
   }
 
   $("registerForm").reset();
@@ -357,8 +272,8 @@ async function onRegister(event) {
   message(
     "registerMessage",
     data.user && !data.session
-      ? "Demande enregistrée. Consultez votre e-mail pour confirmer votre adresse. Votre accès devra ensuite être validé par la direction."
-      : "Votre demande a été enregistrée et doit être validée par la direction.",
+      ? "Demande enregistrée. Consultez votre e-mail pour confirmer votre adresse. Votre profil devra ensuite être créé et validé par la direction."
+      : "Votre compte Auth est créé. La direction doit créer et valider votre profil.",
     "success"
   );
 }
@@ -377,7 +292,7 @@ async function loadCurrentProfile() {
 
     return message(
       "loginMessage",
-      "Profil introuvable. Vérifiez que le profil a bien été créé dans Supabase."
+      "Profil introuvable. Vérifiez que votre ligne existe dans la table profiles."
     );
   }
 
@@ -385,10 +300,8 @@ async function loadCurrentProfile() {
 
   if (data.status !== "approved") {
     await supabaseClient.auth.signOut();
-
     currentUser = null;
     currentProfile = null;
-
     showLogin();
 
     return message(
@@ -407,34 +320,23 @@ async function openApplication() {
 
   const name = currentProfile.full_name || currentUser.email;
 
-  $("userDisplay").textContent = Bonjour, ${name};
-
-  $("profileName").textContent = Nom : ${name};
-  $("profileEmail").textContent = Adresse e-mail : ${currentUser.email};
+  $("userDisplay").textContent = `Bonjour, ${name}`;
+  $("profileName").textContent = `Nom : ${name}`;
+  $("profileEmail").textContent = `Adresse e-mail : ${currentUser.email}`;
 
   $("profileRole").textContent =
-    `Fonction : ${
-      currentProfile.role === "admin"
-        ? "Administrateur"
-        : "Collaborateur"
-    }`;
+    `Fonction : ${isAdmin() ? "Administrateur" : "Collaborateur"}`;
 
-  setVisible(
-    "adminMenu",
-    currentProfile.role === "admin"
-  );
+  setVisible("adminMenu", isAdmin());
 
   await showSection("home");
-
   startLiveClock();
 }
 
 async function logout() {
   const { error } = await supabaseClient.auth.signOut();
 
-  if (error) {
-    return notify("Impossible de vous déconnecter.");
-  }
+  if (error) return notify("Impossible de vous déconnecter.");
 
   currentUser = null;
   currentProfile = null;
@@ -450,7 +352,6 @@ async function restoreSession() {
   if (!data.session) return showLogin();
 
   currentUser = data.session.user;
-
   await loadCurrentProfile();
 }
 
@@ -462,7 +363,9 @@ supabaseClient.auth.onAuthStateChange(event => {
   }
 });
 
-/* MON PLANNING */
+/* =========================================================
+   PLANNING PERSONNEL
+   ========================================================= */
 
 async function loadMySchedules() {
   if (!currentUser) return;
@@ -474,12 +377,10 @@ async function loadMySchedules() {
     .order("work_date", { ascending: true });
 
   if (error) {
-    console.error("Planning personnel", error);
-
-    $("mySchedule").replaceChildren(
-      el("p", "Impossible de charger votre planning. Vérifiez les droits d'accès Supabase.", "muted")
+    console.error(error);
+    $("mySchedule")?.replaceChildren(
+      el("p", `Impossible de charger le planning : ${error.message}`, "muted")
     );
-
     return;
   }
 
@@ -492,40 +393,29 @@ async function loadMySchedules() {
 
 function renderScheduleList() {
   const box = $("mySchedule");
-
   if (!box) return;
 
   box.replaceChildren();
 
   if (!mySchedules.length) {
-    return box.append(
-      el("p", "Aucun horaire enregistré pour le moment.", "muted")
-    );
+    return box.append(el("p", "Aucun horaire enregistré pour le moment.", "muted"));
   }
 
   mySchedules.forEach(row => {
     const card = el("article", "", "schedule-row");
 
     card.append(el("h4", formatDate(row.work_date)));
+    card.append(el("span",
+      `${formatTime(row.start_time)} – ${formatTime(row.end_time)}`,
+      "schedule-time"
+    ));
 
-    card.append(
-      el(
-        "span",
-        ${formatTime(row.start_time)} – ${formatTime(row.end_time)},
-        "schedule-time"
-      )
-    );
+    card.append(el(
+      "p",
+      `Pause prévue : ${Number(row.break_minutes ?? 60)} min · Temps prévu : ${formatDuration(plannedMinutes(row))}`
+    ));
 
-    card.append(
-      el(
-        "p",
-        Pause prévue : ${Number(row.break_minutes ?? 60)} min · Temps prévu : ${formatDuration(plannedMinutes(row))}
-      )
-    );
-
-    if (row.description) {
-      card.append(el("p", row.description));
-    }
+    if (row.description) card.append(el("p", row.description));
 
     box.append(card);
   });
@@ -533,57 +423,45 @@ function renderScheduleList() {
 
 function renderHomeSchedule() {
   const box = $("homeSchedule");
-
   if (!box) return;
 
   box.replaceChildren();
 
   const upcoming = mySchedules
-    .filter(row => row.work_date >= localDate())
+    .filter(r => r.work_date >= localDate())
     .slice(0, 4);
 
   if (!upcoming.length) {
-    return box.append(
-      el("p", "Aucun horaire à venir n'est enregistré.", "muted")
-    );
+    return box.append(el("p", "Aucun horaire à venir n'est enregistré.", "muted"));
   }
 
   upcoming.forEach(row => {
     const card = el("article", "", "schedule-row");
 
     card.append(el("h4", formatDate(row.work_date)));
+    card.append(el("span",
+      `${formatTime(row.start_time)} – ${formatTime(row.end_time)}`,
+      "schedule-time"
+    ));
 
-    card.append(
-      el(
-        "span",
-        ${formatTime(row.start_time)} – ${formatTime(row.end_time)},
-        "schedule-time"
-      )
-    );
-
-    card.append(
-      el(
-        "p",
-        Pause prévue : ${Number(row.break_minutes ?? 60)} min · ${formatDuration(plannedMinutes(row))} de travail prévu
-      )
-    );
+    card.append(el(
+      "p",
+      `Pause prévue : ${Number(row.break_minutes ?? 60)} min · ${formatDuration(plannedMinutes(row))} de travail prévu`
+    ));
 
     box.append(card);
   });
 }
 
-/* PLANNING COLLECTIF */
+/* =========================================================
+   PLANNING COLLECTIF
+   ========================================================= */
 
 async function loadTeamSchedules() {
   if (!currentUser) return;
 
   const box = $("teamSchedule");
-
-  if (box) {
-    box.replaceChildren(
-      el("p", "Chargement du planning collectif…", "muted")
-    );
-  }
+  if (box) box.replaceChildren(el("p", "Chargement du planning collectif…", "muted"));
 
   const { data, error } = await supabaseClient
     .from(TABLES.schedules)
@@ -591,23 +469,16 @@ async function loadTeamSchedules() {
     .order("work_date", { ascending: true });
 
   if (error) {
-    console.error("Planning collectif", error);
-
-    if (box) {
-      box.replaceChildren(
-        el("p", "Le planning collectif n'est pas accessible avec les autorisations actuelles.", "muted")
-      );
-    }
-
+    console.error(error);
+    if (box) box.replaceChildren(
+      el("p", `Planning collectif inaccessible : ${error.message}`, "muted")
+    );
     teamSchedules = [];
     return;
   }
 
   const rows = data || [];
-
-  const ids = [
-    ...new Set(rows.map(row => row.user_id).filter(Boolean))
-  ];
+  const ids = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
 
   let profiles = [];
 
@@ -618,75 +489,327 @@ async function loadTeamSchedules() {
       .in("id", ids)
       .eq("status", "approved");
 
-    if (!result.error) {
-      profiles = result.data || [];
-    }
+    if (!result.error) profiles = result.data || [];
   }
 
   const names = new Map(
-    profiles.map(profile => [
-      profile.id,
-      profile.full_name || "Collaborateur"
-    ])
+    profiles.map(p => [p.id, p.full_name || "Collaborateur"])
   );
 
   teamSchedules = rows
-    .filter(row => names.has(row.user_id))
-    .map(row => ({
-      ...row,
-      colleague_name: names.get(row.user_id)
-    }));
+    .filter(r => names.has(r.user_id))
+    .map(r => ({ ...r, colleague_name: names.get(r.user_id) }));
 
-  if (box) {
-    box.replaceChildren();
+  if (!box) return;
 
-    if (!teamSchedules.length) {
-      box.append(
-        el("p", "Aucun créneau collectif disponible.", "muted")
-      );
-    }
+  box.replaceChildren();
 
-    teamSchedules.forEach(row => {
-      const card = el("article", "", "team-shift");
-
-      card.append(el("h3", formatDate(row.work_date)));
-      card.append(el("p", row.colleague_name, "person"));
-
-      card.append(
-        el(
-          "span",
-          ${formatTime(row.start_time)} – ${formatTime(row.end_time)},
-          "schedule-time"
-        )
-      );
-
-      if (row.description) {
-        card.append(el("p", row.description, "muted"));
-      }
-
-      box.append(card);
-    });
+  if (!teamSchedules.length) {
+    return box.append(el("p", "Aucun créneau collectif disponible.", "muted"));
   }
+
+  teamSchedules.forEach(row => {
+    const card = el("article", "", "team-shift");
+
+    card.append(el("h3", formatDate(row.work_date)));
+    card.append(el("p", row.colleague_name, "person"));
+    card.append(el("span",
+      `${formatTime(row.start_time)} – ${formatTime(row.end_time)}`,
+      "schedule-time"
+    ));
+
+    if (row.description) card.append(el("p", row.description, "muted"));
+
+    box.append(card);
+  });
 }
 
-/* POINTEUSE */
+/* =========================================================
+   FORMULAIRE DE PLANNING POUR LA DIRECTION
+   ========================================================= */
+
+function createAdminScheduleForm() {
+  const adminSection = $("admin");
+  if (!adminSection || $("adminScheduleForm")) return;
+
+  const card = el("div", "", "content-card");
+
+  card.append(el("h3", "Créer un planning prévisionnel"));
+  card.append(el(
+    "p",
+    "Choisissez un salarié et renseignez son horaire. Le planning sera enregistré dans Supabase.",
+    "muted"
+  ));
+
+  const form = document.createElement("form");
+  form.id = "adminScheduleForm";
+  form.className = "form-card";
+
+  const grid = el("div", "", "form-grid");
+
+  function addField(labelText, id, type, required = true) {
+    const wrap = el("div");
+    const label = el("label", labelText);
+    label.htmlFor = id;
+
+    const input = document.createElement("input");
+    input.id = id;
+    input.type = type;
+    input.required = required;
+
+    wrap.append(label, input);
+    grid.append(wrap);
+
+    return input;
+  }
+
+  const employeeWrap = el("div", " ");
+  const employeeLabel = el("label", "Salarié");
+  employeeLabel.htmlFor = "scheduleEmployee";
+
+  const employeeSelect = document.createElement("select");
+  employeeSelect.id = "scheduleEmployee";
+  employeeSelect.required = true;
+  employeeSelect.add(new Option("Chargement des salariés…", ""));
+
+  employeeWrap.replaceChildren(employeeLabel, employeeSelect);
+  grid.append(employeeWrap);
+
+  addField("Date du travail", "scheduleDate", "date");
+  addField("Heure de début", "scheduleStart", "time");
+  addField("Heure de fin", "scheduleEnd", "time");
+  addField("Durée de pause (minutes)", "scheduleBreak", "number", true);
+
+  const descriptionWrap = el("div", "");
+  descriptionWrap.className = "full-width";
+
+  const descriptionLabel = el("label", "Description du poste (facultatif)");
+  descriptionLabel.htmlFor = "scheduleDescription";
+
+  const description = document.createElement("input");
+  description.id = "scheduleDescription";
+  description.placeholder = "Exemple : journée en unité";
+
+  descriptionWrap.append(descriptionLabel, description);
+  grid.append(descriptionWrap);
+
+  form.append(grid);
+
+  const submit = el("button", "Enregistrer le planning");
+  submit.type = "submit";
+  submit.className = "action-button primary";
+
+  const feedback = el("p", "");
+  feedback.id = "scheduleMessage";
+  feedback.className = "message";
+
+  form.append(submit, feedback);
+  card.append(form);
+
+  const firstCard = adminSection.querySelector(".section-intro");
+  firstCard?.after(card);
+
+  form.addEventListener("submit", saveAdminSchedule);
+}
+
+async function loadAdminEmployees() {
+  if (!isAdmin()) return;
+
+  const select = $("scheduleEmployee");
+  if (!select) return;
+
+  select.replaceChildren(new Option("Chargement…", ""));
+
+  const { data, error } = await supabaseClient
+    .from(TABLES.profiles)
+    .select("id,full_name")
+    .eq("status", "approved")
+    .order("full_name");
+
+  if (error) {
+    select.replaceChildren(new Option("Erreur de chargement des salariés", ""));
+    return message("scheduleMessage", `Impossible de charger les salariés : ${error.message}`);
+  }
+
+  select.replaceChildren(new Option("Choisir un salarié", ""));
+
+  (data || []).forEach(profile => {
+    select.add(new Option(profile.full_name || "Collaborateur", profile.id));
+  });
+}
+
+async function saveAdminSchedule(event) {
+  event.preventDefault();
+
+  if (!isAdmin()) {
+    return message("scheduleMessage", "Vous n'avez pas les droits pour ajouter un planning.");
+  }
+
+  const userId = $("scheduleEmployee").value;
+  const workDate = $("scheduleDate").value;
+  const startTime = $("scheduleStart").value;
+  const endTime = $("scheduleEnd").value;
+  const breakMinutes = Number($("scheduleBreak").value);
+  const description = $("scheduleDescription").value.trim();
+
+  if (!userId || !workDate || !startTime || !endTime) {
+    return message("scheduleMessage", "Veuillez remplir le salarié, la date et les horaires.");
+  }
+
+  if (startTime === endTime) {
+    return message("scheduleMessage", "L'heure de début et l'heure de fin ne peuvent pas être identiques.");
+  }
+
+  if (!Number.isInteger(breakMinutes) || breakMinutes < 0) {
+    return message("scheduleMessage", "La durée de pause doit être un nombre positif.");
+  }
+
+  const button = $("adminScheduleForm").querySelector("button[type=submit]");
+  button.disabled = true;
+  button.textContent = "Enregistrement…";
+
+  const { error } = await supabaseClient
+    .from(TABLES.schedules)
+    .insert({
+      user_id: userId,
+      work_date: workDate,
+      start_time: startTime,
+      end_time: endTime,
+      description: description || null,
+      break_minutes: breakMinutes
+    });
+
+  button.disabled = false;
+  button.textContent = "Enregistrer le planning";
+
+  if (error) {
+    console.error(error);
+    return message("scheduleMessage", `Enregistrement impossible : ${error.message}`);
+  }
+
+  $("adminScheduleForm").reset();
+  $("scheduleBreak").value = 60;
+
+  message("scheduleMessage", "Planning enregistré avec succès.", "success");
+
+  await loadAdminSchedules();
+  await loadMySchedules();
+  await loadTeamSchedules();
+}
+
+async function loadAdminSchedules() {
+  if (!isAdmin()) return;
+
+  const adminSection = $("admin");
+  if (!adminSection) return;
+
+  let box = $("adminScheduleList");
+
+  if (!box) {
+    const card = el("div", "", "content-card");
+    card.append(el("h3", "Plannings enregistrés"));
+
+    box = el("div", "");
+    box.id = "adminScheduleList";
+    box.className = "history-list";
+
+    card.append(box);
+    adminSection.append(card);
+  }
+
+  box.replaceChildren(el("p", "Chargement…", "muted"));
+
+  const { data, error } = await supabaseClient
+    .from(TABLES.schedules)
+    .select("id,user_id,work_date,start_time,end_time,description,break_minutes")
+    .order("work_date", { ascending: true });
+
+  if (error) {
+    return box.replaceChildren(
+      el("p", `Erreur de chargement : ${error.message}`, "muted")
+    );
+  }
+
+  const rows = data || [];
+  const ids = [...new Set(rows.map(r => r.user_id))];
+
+  let profiles = [];
+
+  if (ids.length) {
+    const result = await supabaseClient
+      .from(TABLES.profiles)
+      .select("id,full_name")
+      .in("id", ids);
+
+    if (!result.error) profiles = result.data || [];
+  }
+
+  const names = new Map(profiles.map(p => [p.id, p.full_name || "Collaborateur"]));
+
+  box.replaceChildren();
+
+  if (!rows.length) {
+    return box.append(el("p", "Aucun planning enregistré.", "muted"));
+  }
+
+  rows.forEach(row => {
+    const item = el("article", "", "history-item");
+
+    item.append(el("h4", names.get(row.user_id) || "Collaborateur"));
+    item.append(el("p", formatDate(row.work_date)));
+    item.append(el("p", `${formatTime(row.start_time)} – ${formatTime(row.end_time)}`));
+    item.append(el("p", `Pause : ${row.break_minutes} minutes`));
+
+    if (row.description) item.append(el("p", row.description));
+
+    const deleteButton = el("button", "Supprimer ce créneau");
+    deleteButton.type = "button";
+    deleteButton.className = "reject-button";
+
+    deleteButton.addEventListener("click", async () => {
+      if (!confirm("Voulez-vous vraiment supprimer ce créneau ?")) return;
+
+      const { error: deleteError } = await supabaseClient
+        .from(TABLES.schedules)
+        .delete()
+        .eq("id", row.id);
+
+      if (deleteError) {
+        return notify(`Suppression impossible : ${deleteError.message}`);
+      }
+
+      notify("Créneau supprimé.");
+
+      await loadAdminSchedules();
+      await loadMySchedules();
+      await loadTeamSchedules();
+    });
+
+    item.append(deleteButton);
+    box.append(item);
+  });
+}
+
+/* =========================================================
+   POINTEUSE
+   ========================================================= */
 
 function startLiveClock() {
   const tick = () => {
     const now = new Date();
 
-    $("liveClock").textContent =
-      now.toLocaleTimeString("fr-FR");
+    if ($("liveClock")) {
+      $("liveClock").textContent = now.toLocaleTimeString("fr-FR");
+    }
 
-    $("punchDateLabel").textContent =
-      Ma journée du ${formatDate(localDate())};
+    if ($("punchDateLabel")) {
+      $("punchDateLabel").textContent = `Ma journée du ${formatDate(localDate())}`;
+    }
   };
 
   tick();
 
-  if (liveClockTimer) {
-    clearInterval(liveClockTimer);
-  }
+  if (liveClockTimer) clearInterval(liveClockTimer);
 
   liveClockTimer = setInterval(tick, 1000);
 }
@@ -696,409 +819,178 @@ async function loadTodayPunch() {
 
   const { data, error } = await supabaseClient
     .from(TABLES.punches)
-    .select("id,user_id,work_date,clock_in,break_start,break_end,clock_out")
+    .select("*")
     .eq("user_id", currentUser.id)
     .eq("work_date", localDate())
     .maybeSingle();
 
   if (error) {
-    console.error("Pointage", error);
-
-    message(
-      "punchMessage",
-      "Pointeuse non configurée ou accès refusé. Vérifiez la configuration SQL."
-    );
-
-    todayPunch = null;
-    renderPunch();
-
+    message("punchMessage", `Pointeuse non disponible : ${error.message}`);
     return;
   }
 
-  todayPunch = data;
-
-  renderPunch();
+  renderPunch(data);
 }
 
-function renderPunch() {
-  const p = todayPunch || {};
+function renderPunch(p) {
+  if (!$("todayPunchSummary")) return;
 
-  const started = !!p.clock_in;
-  const breakStarted = !!p.break_start && !p.break_end;
-  const finished = !!p.clock_out;
+  const punch = p || {};
 
-  $("clockInButton").disabled = started;
-
+  $("clockInButton").disabled = !!punch.clock_in;
   $("breakStartButton").disabled =
-    !started || breakStarted || !!p.break_end || finished;
-
+    !punch.clock_in || !!punch.break_start || !!punch.break_end || !!punch.clock_out;
   $("breakEndButton").disabled =
-    !breakStarted || finished;
-
+    !punch.break_start || !!punch.break_end || !!punch.clock_out;
   $("clockOutButton").disabled =
-    !started || breakStarted || finished;
+    !punch.clock_in || !!punch.clock_out ||
+    (!!punch.break_start && !punch.break_end);
 
   const box = $("todayPunchSummary");
-
   box.replaceChildren();
 
-  const lines = [
-    ["Arrivée", p.clock_in],
-    ["Début de pause", p.break_start],
-    ["Reprise", p.break_end],
-    ["Départ", p.clock_out]
-  ];
-
-  lines.forEach(([label, value]) => {
+  [
+    ["Arrivée", punch.clock_in],
+    ["Début de pause", punch.break_start],
+    ["Reprise", punch.break_end],
+    ["Départ", punch.clock_out]
+  ].forEach(([label, value]) => {
     const line = el("div", "", "punch-line");
 
-    line.append(
-      el("span", label),
-      el(
-        "strong",
-        value
-          ? new Date(value).toLocaleTimeString("fr-FR", {
-              hour: "2-digit",
-              minute: "2-digit"
-            })
-          : "Non pointé"
-      )
-    );
+    line.append(el("span", label));
+    line.append(el("strong", value
+      ? new Date(value).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+      : "Non pointé"
+    ));
 
     box.append(line);
   });
-
-  if (p.clock_in && p.clock_out) {
-    box.append(
-      el(
-        "p",
-        Temps réel travaillé : ${formatDuration(actualMinutes(p))},
-        "delta-positive"
-      )
-    );
-  }
 }
 
-async function savePunch(field) {
-  if (!currentUser) return;
-
-  if (
-    field === "break_start" &&
-    (
-      !todayPunch?.clock_in ||
-      todayPunch.break_start ||
-      todayPunch.break_end ||
-      todayPunch.clock_out
-    )
-  ) return;
-
-  if (
-    field === "break_end" &&
-    (
-      !todayPunch?.break_start ||
-      todayPunch.break_end ||
-      todayPunch.clock_out
-    )
-  ) return;
-
-  if (
-    field === "clock_out" &&
-    (
-      !todayPunch?.clock_in ||
-      todayPunch.clock_out ||
-      (todayPunch.break_start && !todayPunch.break_end)
-    )
-  ) {
-    return message(
-      "punchMessage",
-      "Terminez ou reprenez votre pause avant de pointer votre départ."
-    );
-  }
-
-  const { data, error } = await supabaseClient.rpc(
-    "record_time_punch",
-    {
-      punch_action: field,
-      work_day: localDate()
-    }
-  );
+async function savePunch(action) {
+  const { error } = await supabaseClient.rpc("record_time_punch", {
+    punch_action: action,
+    work_day: localDate()
+  });
 
   if (error) {
-    console.error(error);
-
-    return message(
-      "punchMessage",
-      Pointage impossible : ${error.message}
-    );
+    return message("punchMessage", `Pointage impossible : ${error.message}`);
   }
 
-  todayPunch = data;
+  message("punchMessage", "Pointage enregistré.", "success");
 
-  message(
-    "punchMessage",
-    "Pointage enregistré.",
-    "success"
-  );
-
-  renderPunch();
-
+  await loadTodayPunch();
   await loadComparison();
-  updateHomeStats();
 }
 
-/* COMPARAISON AUTOMATIQUE DES HEURES */
+/* =========================================================
+   COMPARAISON PRÉVISIONNEL / RÉEL
+   ========================================================= */
 
 async function loadComparison() {
   if (!currentUser) return;
 
-  const rowsBox = $("comparisonRows");
+  const box = $("comparisonRows");
+  if (!box) return;
 
-  if (!rowsBox) return;
+  await loadMySchedules();
 
-  const dates = mySchedules.map(row => row.work_date);
+  const dates = mySchedules.map(s => s.work_date);
 
   if (!dates.length) {
-    rowsBox.replaceChildren();
-
+    box.replaceChildren();
     const tr = document.createElement("tr");
-    const td = el("td", "Aucun planning disponible.", "muted");
-
+    const td = el("td", "Aucun planning disponible.");
     td.colSpan = 7;
     tr.append(td);
-    rowsBox.append(tr);
-
-    $("comparisonTotal").textContent = "";
-
+    box.append(tr);
     return;
   }
 
   const { data, error } = await supabaseClient
     .from(TABLES.punches)
-    .select("work_date,clock_in,break_start,break_end,clock_out")
+    .select("*")
     .eq("user_id", currentUser.id)
     .in("work_date", dates);
 
   if (error) {
-    console.error(error);
-
-    rowsBox.replaceChildren();
-
-    const tr = document.createElement("tr");
-    const td = el(
-      "td",
-      "Impossible de charger les pointages. Vérifiez la table time_punches et ses autorisations."
-    );
-
-    td.colSpan = 7;
-    tr.append(td);
-    rowsBox.append(tr);
-
-    return;
+    return message("comparisonTotal", `Erreur : ${error.message}`);
   }
 
-  const punchMap = new Map(
-    (data || []).map(punch => [
-      punch.work_date,
-      punch
-    ])
-  );
+  const punchMap = new Map((data || []).map(p => [p.work_date, p]));
 
-  rowsBox.replaceChildren();
+  box.replaceChildren();
 
-  let plannedTotal = 0;
-  let actualTotal = 0;
-  let actualKnown = 0;
+  mySchedules.forEach(s => {
+    const p = punchMap.get(s.work_date);
+    const planned = plannedMinutes(s);
 
-  mySchedules.forEach(schedule => {
-    const punch = punchMap.get(schedule.work_date);
+    let actual = null;
 
-    const planned = plannedMinutes(schedule);
+    if (p?.clock_in && p?.clock_out) {
+      const total = (new Date(p.clock_out) - new Date(p.clock_in)) / 60000;
+      const pause = p.break_start && p.break_end
+        ? (new Date(p.break_end) - new Date(p.break_start)) / 60000
+        : 0;
 
-    plannedTotal += planned;
-
-    const actual = punch
-      ? actualMinutes(punch)
-      : null;
-
-    const breakPlanned =
-      Number(schedule.break_minutes ?? 60);
-
-    const breakActual =
-      punch?.break_start && punch?.break_end
-        ? elapsedMinutes(punch.break_start, punch.break_end)
-        : null;
-
-    if (actual !== null) {
-      actualTotal += actual;
-      actualKnown++;
+      actual = Math.max(0, total - pause);
     }
 
-    const difference =
-      actual === null
-        ? null
-        : actual - planned;
+    const diff = actual === null ? null : actual - planned;
+
+    const cells = [
+      formatDate(s.work_date),
+      formatDuration(planned),
+      `${s.break_minutes} min`,
+      actual === null ? "Pointage incomplet" : formatDuration(actual),
+      diff === null ? "—" : formatDuration(diff),
+      diff === null ? "En attente" : diff > 0 ? "Au-dessus du prévu" : diff < 0 ? "En dessous du prévu" : "Conforme"
+    ];
 
     const tr = document.createElement("tr");
 
-    const cells = [
-      formatDate(schedule.work_date),
+    cells.forEach(value => tr.append(el("td", value)));
 
-      ${formatTime(schedule.start_time)}–${formatTime(schedule.end_time)} (${formatDuration(planned)}),
-
-      ${breakPlanned} min,
-
-      actual === null
-        ? "Pointage incomplet"
-        : formatDuration(actual),
-
-      breakActual === null
-        ? "—"
-        : ${breakActual} min,
-
-      difference === null
-        ? "—"
-        : formatDuration(difference),
-
-      actual === null
-        ? "En attente du départ"
-        : difference > 0
-          ? "Au-dessus du prévu"
-          : difference < 0
-            ? "En dessous du prévu"
-            : "Conforme"
-    ];
-
-    cells.forEach((value, index) => {
-      const td = el("td", value);
-
-      if (index === 5) {
-        td.className =
-          difference === null
-            ? "delta-neutral"
-            : difference > 0
-              ? "delta-positive"
-              : difference < 0
-                ? "delta-negative"
-                : "delta-neutral";
-      }
-
-      tr.append(td);
-    });
-
-    rowsBox.append(tr);
+    box.append(tr);
   });
-
-  const completeSchedules = mySchedules.filter(schedule => {
-    const punch = punchMap.get(schedule.work_date);
-
-    return punch && actualMinutes(punch) !== null;
-  });
-
-  const plannedComplete = completeSchedules.reduce(
-    (sum, schedule) => sum + plannedMinutes(schedule),
-    0
-  );
-
-  const totalDifference = actualTotal - plannedComplete;
-
-  $("comparisonTotal").replaceChildren();
-
-  $("comparisonTotal").append(
-    el("span", "Total prévu : "),
-    el("strong", formatDuration(plannedTotal)),
-    el(
-      "span",
-      Total réel pointé : ${formatDuration(actualTotal)} (${actualKnown} journée(s) complète(s))
-    ),
-    el(
-      "span",
-      Écart sur journées complètes : ${formatDuration(totalDifference)}
-    )
-  );
-
-  updateHomeStats();
 }
+
+/* =========================================================
+   STATISTIQUES ACCUEIL
+   ========================================================= */
 
 function updateHomeStats() {
-  const weekStart = new Date();
+  if (!$("homePlannedHours")) return;
 
-  const day = (weekStart.getDay() + 6) % 7;
+  const today = new Date();
+  const start = new Date(today);
+  start.setDate(today.getDate() - ((today.getDay() + 6) % 7));
 
-  weekStart.setDate(weekStart.getDate() - day);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
 
-  const weekEnd = new Date(weekStart);
-
-  weekEnd.setDate(weekStart.getDate() + 6);
-
-  const weekRows = mySchedules.filter(schedule => {
-    const date = new Date(${schedule.work_date}T12:00:00);
-
-    return date >= weekStart && date <= weekEnd;
+  const rows = mySchedules.filter(s => {
+    const date = new Date(`${s.work_date}T12:00:00`);
+    return date >= start && date <= end;
   });
 
-  const planned = weekRows.reduce(
-    (sum, row) => sum + plannedMinutes(row),
-    0
-  );
+  const planned = rows.reduce((sum, r) => sum + plannedMinutes(r), 0);
 
-  $("homePlannedHours").textContent =
-    formatDuration(planned);
-
-  if (!currentUser) return;
-
-  supabaseClient
-    .from(TABLES.punches)
-    .select("work_date,clock_in,break_start,break_end,clock_out")
-    .eq("user_id", currentUser.id)
-    .gte("work_date", localDate(weekStart))
-    .lte("work_date", localDate(weekEnd))
-    .then(({ data, error }) => {
-
-      if (error) return;
-
-      const complete = (data || []).filter(
-        punch => actualMinutes(punch) !== null
-      );
-
-      const actual = complete.reduce(
-        (sum, punch) => sum + actualMinutes(punch),
-        0
-      );
-
-      const plannedComplete = weekRows
-        .filter(schedule =>
-          complete.some(punch =>
-            punch.work_date === schedule.work_date
-          )
-        )
-        .reduce(
-          (sum, schedule) => sum + plannedMinutes(schedule),
-          0
-        );
-
-      $("homeActualHours").textContent =
-        formatDuration(actual);
-
-      $("homeDifference").textContent =
-        formatDuration(actual - plannedComplete);
-    });
+  $("homePlannedHours").textContent = formatDuration(planned);
 }
 
-/* CONGES */
+/* =========================================================
+   CONGÉS
+   ========================================================= */
 
 async function onLeaveSubmit(event) {
   event.preventDefault();
-
-  if (!currentUser) return;
 
   const start = $("leaveStart").value;
   const end = $("leaveEnd").value;
 
   if (end < start) {
-    return message(
-      "leaveMessage",
-      "La date de fin doit être postérieure à la date de début."
-    );
+    return message("leaveMessage", "La date de fin doit être postérieure à la date de début.");
   }
 
   const { error } = await supabaseClient
@@ -1113,24 +1005,19 @@ async function onLeaveSubmit(event) {
     });
 
   if (error) {
-    return message(
-      "leaveMessage",
-      Impossible d'envoyer la demande : ${error.message}
-    );
+    return message("leaveMessage", `Impossible d'envoyer la demande : ${error.message}`);
   }
 
   $("leaveForm").reset();
 
-  message(
-    "leaveMessage",
-    "Votre demande a été envoyée.",
-    "success"
-  );
+  message("leaveMessage", "Votre demande a été envoyée.", "success");
 
   await loadLeaves();
 }
 
 async function loadLeaves() {
+  if (!currentUser || !$("leaveHistory")) return;
+
   const { data, error } = await supabaseClient
     .from(TABLES.leaves)
     .select("*")
@@ -1138,156 +1025,70 @@ async function loadLeaves() {
     .order("created_at", { ascending: false });
 
   const box = $("leaveHistory");
-
   box.replaceChildren();
 
   if (error) {
-    return box.append(
-      el("p", "Impossible de charger vos demandes.", "muted")
-    );
+    return box.append(el("p", `Erreur : ${error.message}`, "muted"));
   }
 
   if (!data?.length) {
-    return box.append(
-      el("p", "Aucune demande pour le moment.", "muted")
-    );
+    return box.append(el("p", "Aucune demande pour le moment.", "muted"));
   }
 
   data.forEach(item => {
     const card = el("article", "", "history-item");
 
-    card.append(
-      el("h4", item.leave_type || "Demande de congé"),
-      el(
-        "p",
-        ${formatDate(item.start_date)} au ${formatDate(item.end_date)}
-      ),
-      el(
-        "span",
-        statusLabel(item.status),
-        status ${statusClass(item.status)}
-      )
-    );
+    card.append(el("h4", item.leave_type || "Demande de congé"));
+    card.append(el("p", `${formatDate(item.start_date)} au ${formatDate(item.end_date)}`));
+    card.append(el("p", statusLabel(item.status)));
 
-    if (item.comment) {
-      card.append(el("p", item.comment));
-    }
+    if (item.comment) card.append(el("p", item.comment));
 
     box.append(card);
   });
 }
 
-/* FORMULAIRE D'ECHANGE D'HORAIRES */
+/* =========================================================
+   ÉCHANGES D'HORAIRES
+   ========================================================= */
 
 async function loadExchangeFormOptions() {
-  const mine = mySchedules.length
-    ? mySchedules
-    : (
-        await supabaseClient
-          .from(TABLES.schedules)
-          .select("id,user_id,work_date,start_time,end_time,break_minutes")
-          .eq("user_id", currentUser.id)
-          .order("work_date")
-      ).data || [];
+  if (!$("myShiftSelect") || !$("colleagueShiftSelect")) return;
+
+  const mine = mySchedules;
 
   const mySelect = $("myShiftSelect");
   const colleagueSelect = $("colleagueShiftSelect");
 
-  mySelect.replaceChildren(
-    new Option("Choisir l'un de mes créneaux", "")
-  );
+  mySelect.replaceChildren(new Option("Choisir l'un de mes créneaux", ""));
 
-  mine
-    .filter(schedule => schedule.work_date >= localDate())
-    .forEach(schedule => {
-      mySelect.add(
-        new Option(
-          ${formatDate(schedule.work_date)} · ${formatTime(schedule.start_time)}–${formatTime(schedule.end_time)},
-          schedule.id
-        )
-      );
-    });
+  mine.filter(s => s.work_date >= localDate()).forEach(s => {
+    mySelect.add(new Option(
+      `${formatDate(s.work_date)} · ${formatTime(s.start_time)}–${formatTime(s.end_time)}`,
+      s.id
+    ));
+  });
 
-  colleagueSelect.replaceChildren(
-    new Option("Choisir le créneau d'un collègue", "")
-  );
+  colleagueSelect.replaceChildren(new Option("Choisir le créneau d'un collègue", ""));
 
   teamSchedules
-    .filter(schedule =>
-      schedule.user_id !== currentUser.id &&
-      schedule.work_date >= localDate()
-    )
-    .forEach(schedule => {
-      colleagueSelect.add(
-        new Option(
-          ${schedule.colleague_name} · ${formatDate(schedule.work_date)} · ${formatTime(schedule.start_time)}–${formatTime(schedule.end_time)},
-          schedule.id
-        )
-      );
+    .filter(s => s.user_id !== currentUser.id && s.work_date >= localDate())
+    .forEach(s => {
+      colleagueSelect.add(new Option(
+        `${s.colleague_name} · ${formatDate(s.work_date)} · ${formatTime(s.start_time)}–${formatTime(s.end_time)}`,
+        s.id
+      ));
     });
-
-  const preview = () => {
-    const a = mine.find(
-      schedule => schedule.id === mySelect.value
-    );
-
-    const b = teamSchedules.find(
-      schedule => schedule.id === colleagueSelect.value
-    );
-
-    const box = $("exchangePreview");
-
-    if (!a || !b) {
-      return box.classList.add("hidden");
-    }
-
-    box.classList.remove("hidden");
-
-    box.textContent =
-      Vous proposez d'échanger votre créneau du ${formatDate(a.work_date)} (${formatTime(a.start_time)}–${formatTime(a.end_time)}) avec celui de ${b.colleague_name} du ${formatDate(b.work_date)} (${formatTime(b.start_time)}–${formatTime(b.end_time)}).;
-  };
-
-  mySelect.onchange = preview;
-  colleagueSelect.onchange = preview;
 }
-
-/* ENVOI D'UNE DEMANDE D'ECHANGE */
 
 async function onExchangeSubmit(event) {
   event.preventDefault();
 
-  if (!currentUser) return;
-
-  const myShift = mySchedules.find(
-    schedule => schedule.id === $("myShiftSelect").value
-  );
-
-  const colleagueShift = teamSchedules.find(
-    schedule => schedule.id === $("colleagueShiftSelect").value
-  );
+  const myShift = mySchedules.find(s => s.id === $("myShiftSelect").value);
+  const colleagueShift = teamSchedules.find(s => s.id === $("colleagueShiftSelect").value);
 
   if (!myShift || !colleagueShift) {
-    return message(
-      "exchangeMessage",
-      "Sélectionnez un de vos créneaux et un créneau appartenant à un collègue."
-    );
-  }
-
-  if (
-    myShift.user_id !== currentUser.id ||
-    colleagueShift.user_id === currentUser.id
-  ) {
-    return message(
-      "exchangeMessage",
-      "Les créneaux sélectionnés ne sont pas valides."
-    );
-  }
-
-  if (myShift.id === colleagueShift.id) {
-    return message(
-      "exchangeMessage",
-      "Vous ne pouvez pas échanger un créneau avec lui-même."
-    );
+    return message("exchangeMessage", "Sélectionnez les deux créneaux.");
   }
 
   const { error } = await supabaseClient
@@ -1302,379 +1103,95 @@ async function onExchangeSubmit(event) {
     });
 
   if (error) {
-    return message(
-      "exchangeMessage",
-      Demande impossible : ${error.message}. Vérifiez la migration SQL et les droits Supabase.
-    );
+    return message("exchangeMessage", `Demande impossible : ${error.message}`);
   }
 
-  $("exchangeForm").reset();
-
-  $("exchangePreview").classList.add("hidden");
-
-  message(
-    "exchangeMessage",
-    "Demande envoyée au collègue. Les plannings ne changeront qu'après son accord et la validation de la direction.",
-    "success"
-  );
-
-  await loadExchanges();
+  message("exchangeMessage", "Demande envoyée au collègue.", "success");
 }
-
-/* SUIVI DES ECHANGES */
 
 async function loadExchanges() {
   const box = $("exchangeHistory");
-
-  box.replaceChildren();
+  if (!box || !currentUser) return;
 
   const { data, error } = await supabaseClient
     .from(TABLES.exchanges)
-    .select("id,requester_id,colleague_id,requester_schedule_id,colleague_schedule_id,comment,status,created_at")
-    .or(
-      requester_id.eq.${currentUser.id},colleague_id.eq.${currentUser.id}
-    )
+    .select("*")
+    .or(`requester_id.eq.${currentUser.id},colleague_id.eq.${currentUser.id}`)
     .order("created_at", { ascending: false });
 
+  box.replaceChildren();
+
   if (error) {
-    return box.append(
-      el("p", "Impossible de charger les échanges. Vérifiez la migration SQL.", "muted")
-    );
+    return box.append(el("p", `Erreur : ${error.message}`, "muted"));
   }
 
   if (!data?.length) {
-    return box.append(
-      el("p", "Aucune demande d'échange.", "muted")
-    );
+    return box.append(el("p", "Aucune demande d'échange.", "muted"));
   }
 
-  const ids = [
-    ...new Set(
-      data.flatMap(row => [
-        row.requester_id,
-        row.colleague_id
-      ])
-    )
-  ];
-
-  const prof = await supabaseClient
-    .from(TABLES.profiles)
-    .select("id,full_name")
-    .in("id", ids);
-
-  const names = new Map(
-    (prof.data || []).map(profile => [
-      profile.id,
-      profile.full_name
-    ])
-  );
-
-  const schedIds = [
-    ...new Set(
-      data.flatMap(row => [
-        row.requester_schedule_id,
-        row.colleague_schedule_id
-      ])
-    )
-  ];
-
-  const sched = await supabaseClient
-    .from(TABLES.schedules)
-    .select("id,work_date,start_time,end_time")
-    .in("id", schedIds);
-
-  const shifts = new Map(
-    (sched.data || []).map(schedule => [
-      schedule.id,
-      schedule
-    ])
-  );
-
-  data.forEach(row => {
+  data.forEach(r => {
     const card = el("article", "", "history-item");
 
-    const mine = row.requester_id === currentUser.id;
+    card.append(el("p", `Statut : ${statusLabel(r.status)}`));
 
-    const otherName =
-      names.get(
-        mine ? row.colleague_id : row.requester_id
-      ) || "Collègue";
-
-    const a = shifts.get(row.requester_schedule_id);
-    const b = shifts.get(row.colleague_schedule_id);
-
-    card.append(
-      el("h4", Échange avec ${otherName})
-    );
-
-    if (a) {
-      card.append(
-        el(
-          "p",
-          Créneau proposé : ${formatDate(a.work_date)} · ${formatTime(a.start_time)}–${formatTime(a.end_time)}
-        )
-      );
-    }
-
-    if (b) {
-      card.append(
-        el(
-          "p",
-          Créneau du collègue : ${formatDate(b.work_date)} · ${formatTime(b.start_time)}–${formatTime(b.end_time)}
-        )
-      );
-    }
-
-    card.append(
-      el(
-        "span",
-        statusLabel(row.status),
-        status ${statusClass(row.status)}
-      )
-    );
-
-    if (row.comment) {
-      card.append(el("p", row.comment));
-    }
-
-    if (!mine && row.status === "pending_colleague") {
-      const actions = el("div", "", "inline-actions");
-
-      const yes = el("button", "Accepter");
-      yes.className = "approve-button";
-
-      yes.addEventListener("click", () => {
-        respondExchange(row.id, true);
-      });
-
-      const no = el("button", "Refuser");
-      no.className = "reject-button";
-
-      no.addEventListener("click", () => {
-        respondExchange(row.id, false);
-      });
-
-      actions.append(yes, no);
-      card.append(actions);
-    }
+    if (r.comment) card.append(el("p", r.comment));
 
     box.append(card);
   });
 }
 
-async function respondExchange(id, accepted) {
-  const { error } = await supabaseClient.rpc(
-    "respond_shift_exchange",
-    {
-      target_request_id: id,
-      accept_request: accepted
-    }
-  );
-
-  if (error) {
-    return notify(Impossible de répondre : ${error.message});
-  }
-
-  notify(
-    accepted
-      ? "Votre accord est enregistré. La direction doit encore valider l'échange."
-      : "Vous avez refusé cet échange."
-  );
-
-  await loadExchanges();
-}
-
-/* VALIDATION PAR LA DIRECTION */
-
-async function loadAdminExchanges() {
-  if (currentProfile?.role !== "admin") return;
-
-  const box = $("adminExchangeRequests");
-
-  box.replaceChildren();
-
-  const { data, error } = await supabaseClient
-    .from(TABLES.exchanges)
-    .select("id,requester_id,colleague_id,requester_schedule_id,colleague_schedule_id,comment,status")
-    .eq("status", "pending_admin")
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    return box.append(
-      el("p", "Impossible de charger les demandes à valider.", "muted")
-    );
-  }
-
-  if (!data?.length) {
-    return box.append(
-      el("p", "Aucun échange en attente de validation.", "muted")
-    );
-  }
-
-  const ids = [
-    ...new Set(
-      data.flatMap(row => [
-        row.requester_id,
-        row.colleague_id
-      ])
-    )
-  ];
-
-  const prof = await supabaseClient
-    .from(TABLES.profiles)
-    .select("id,full_name")
-    .in("id", ids);
-
-  const names = new Map(
-    (prof.data || []).map(profile => [
-      profile.id,
-      profile.full_name
-    ])
-  );
-
-  data.forEach(row => {
-    const card = el("article", "", "request-card");
-
-    card.append(
-      el(
-        "h3",
-        ${names.get(row.requester_id) || "Collaborateur"} ↔ ${names.get(row.colleague_id) || "Collègue"}
-      ),
-      el(
-        "p",
-        "Le collègue a accepté. Vérifiez les deux créneaux avant validation."
-      )
-    );
-
-    if (row.comment) {
-      card.append(el("p", row.comment));
-    }
-
-    const actions = el("div", "", "inline-actions");
-
-    const yes = el("button", "Valider l'échange");
-    yes.className = "approve-button";
-
-    yes.addEventListener("click", () => {
-      approveExchange(row.id, true);
-    });
-
-    const no = el("button", "Refuser");
-    no.className = "reject-button";
-
-    no.addEventListener("click", () => {
-      approveExchange(row.id, false);
-    });
-
-    actions.append(yes, no);
-    card.append(actions);
-
-    box.append(card);
-  });
-}
-
-async function approveExchange(id, approved) {
-  const { error } = await supabaseClient.rpc(
-    "approve_shift_exchange",
-    {
-      target_request_id: id,
-      approve_request: approved
-    }
-  );
-
-  if (error) {
-    return notify(Validation impossible : ${error.message});
-  }
-
-  notify(
-    approved
-      ? "Échange validé. Les deux plannings ont été mis à jour."
-      : "Échange refusé."
-  );
-
-  await loadAdminExchanges();
-  await loadMySchedules();
-  await loadTeamSchedules();
-}
-
-/* ADMINISTRATION DES ACCES */
+/* =========================================================
+   ADMINISTRATION : DEMANDES D'ACCÈS
+   ========================================================= */
 
 async function loadAccessRequests() {
-  if (currentProfile?.role !== "admin") return;
+  if (!isAdmin() || !$("accessRequests")) return;
 
   const box = $("accessRequests");
-
   box.replaceChildren();
 
   const { data, error } = await supabaseClient
     .from(TABLES.profiles)
-    .select("id,full_name,role,status")
+    .select("id,full_name,status")
     .eq("status", "pending");
 
   if (error) {
-    return box.append(
-      el("p", "Impossible de charger les demandes d'accès.", "muted")
-    );
+    return box.append(el("p", `Erreur : ${error.message}`, "muted"));
   }
 
   if (!data?.length) {
-    return box.append(
-      el("p", "Aucune demande en attente.", "muted")
-    );
+    return box.append(el("p", "Aucune demande en attente.", "muted"));
   }
 
   data.forEach(profile => {
     const card = el("article", "", "request-card");
 
-    card.append(
-      el("h3", profile.full_name || "Collaborateur"),
-      el("p", "Compte en attente de validation")
-    );
+    card.append(el("h3", profile.full_name || "Collaborateur"));
+    card.append(el("p", "Compte en attente de validation"));
 
-    const actions = el("div", "", "inline-actions");
+    const button = el("button", "Autoriser l'accès");
+    button.className = "approve-button";
 
-    const yes = el("button", "Autoriser l'accès");
-    yes.className = "approve-button";
+    button.addEventListener("click", async () => {
+      const { error } = await supabaseClient
+        .from(TABLES.profiles)
+        .update({ status: "approved" })
+        .eq("id", profile.id);
 
-    yes.addEventListener("click", () => {
-      updateAccess(profile.id, true);
+      if (error) return notify(error.message);
+
+      notify("Accès autorisé.");
+      await loadAccessRequests();
     });
 
-    const no = el("button", "Refuser l'accès");
-    no.className = "reject-button";
-
-    no.addEventListener("click", () => {
-      updateAccess(profile.id, false);
-    });
-
-    actions.append(yes, no);
-    card.append(actions);
-
+    card.append(button);
     box.append(card);
   });
 }
 
-async function updateAccess(userId, approved) {
-  const procedure = approved
-    ? "approve_user_access"
-    : "reject_user_access";
+async function loadAdminExchanges() {
+  if (!isAdmin() || !$("adminExchangeRequests")) return;
 
-  const { error } = await supabaseClient.rpc(
-    procedure,
-    {
-      target_user_id: userId
-    }
-  );
-
-  if (error) {
-    return notify(Action impossible : ${error.message});
-  }
-
-  notify(
-    approved
-      ? "Accès autorisé."
-      : "Demande refusée."
-  );
-
-  await loadAccessRequests();
+  const box = $("adminExchangeRequests");
+  box.replaceChildren(el("p", "La gestion avancée des échanges nécessite les fonctions SQL correspondantes.", "muted"));
 }
