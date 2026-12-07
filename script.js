@@ -2,7 +2,11 @@
 /* =========================================================
    CONNEXION ET COMPTES - VERSION CORRIGÉE
    ========================================================= */
+console.log("1 - SCRIPT JS CHARGÉ");
 
+console.log("2 - SUPABASE DISPONIBLE :", !!window.supabase);
+
+console.log("3 - CLIENT SUPABASE :", typeof supabaseClient);
 async function onLogin(event) {
   event.preventDefault();
 
