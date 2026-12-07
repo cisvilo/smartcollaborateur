@@ -1,7 +1,7 @@
-
 /* =========================================================
    SMART COLLABORATEUR - LA MAISON BLEUE
-   Version corrigée : profils français + planning + pause 1h
+   Version corrigée : authentification + profils français
+   Planning + pause 1h + pointeuse + administration
    ========================================================= */
 
 const SUPABASE_URL = "https://xtqmwvmjzthtpkcakudl.supabase.co";
@@ -97,20 +97,48 @@ function plannedMinutes(row) {
   return Math.max(0, duration - Number(row.break_minutes ?? 60));
 }
 
+function normalizeValue(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function isApproved(status) {
+  return ["approved", "approuve", "valide"].includes(
+    normalizeValue(status)
+  );
+}
+
+function isPending(status) {
+  return ["pending", "en attente", "en_attente"].includes(
+    normalizeValue(status)
+  );
+}
+
 function statusLabel(status) {
+  const value = normalizeValue(status);
+
   return ({
     pending: "En attente",
     pending_colleague: "En attente du collègue",
     pending_admin: "En attente de la direction",
     accepted: "Acceptée par le collègue",
     approved: "Validée",
+    approuve: "Validée",
     rejected: "Refusée"
-  })[status] || status || "Non renseigné";
+  })[value] || status || "Non renseigné";
 }
 
 function isAdmin() {
-  return currentProfile?.role === "admin" &&
-         currentProfile?.status === "approved";
+  const role = normalizeValue(currentProfile?.role);
+  const status = currentProfile?.status;
+
+  return (
+    ["admin", "administrateur"].includes(role) &&
+    isApproved(status)
+  );
 }
 
 /* =========================================================
@@ -251,21 +279,44 @@ async function showSection(section) {
 async function onLogin(event) {
   event.preventDefault();
 
+  const emailInput = $("email");
+  const passwordInput = $("password");
+
+  if (!emailInput || !passwordInput) {
+    return message(
+      "loginMessage",
+      "Les champs de connexion sont introuvables dans la page."
+    );
+  }
+
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+
+  if (!email || !password) {
+    return message(
+      "loginMessage",
+      "Veuillez saisir votre adresse e-mail et votre mot de passe."
+    );
+  }
+
   message("loginMessage", "Connexion en cours…", "success");
 
   const { data, error } = await supabaseClient.auth.signInWithPassword({
-    email: $("email").value.trim(),
-    password: $("password").value
+    email,
+    password
   });
 
   if (error) {
+    console.error("Erreur authentification :", error);
+
     return message(
       "loginMessage",
-      "Connexion impossible : vérifiez votre adresse e-mail et votre mot de passe."
+      `Erreur Supabase : ${error.message}`
     );
   }
 
   currentUser = data.user;
+
   await loadCurrentProfile();
 }
 
@@ -313,9 +364,19 @@ async function onRegister(event) {
 }
 
 async function loadCurrentProfile() {
+  if (!currentUser) {
+    return message("loginMessage", "Aucun utilisateur connecté.");
+  }
+
+  /*
+    IMPORTANT :
+    On ne demande pas la colonne Courriel.
+    L'adresse e-mail est récupérée depuis Supabase Auth.
+  */
+
   const { data, error } = await supabaseClient
     .from(TABLES.profiles)
-    .select('id, "Courriel", nom_complet, "rôle", statut')
+    .select('id, nom_complet, "rôle", statut')
     .eq("id", currentUser.id)
     .maybeSingle();
 
@@ -326,19 +387,19 @@ async function loadCurrentProfile() {
       "loginMessage",
       error
         ? `Erreur profil : ${error.message}`
-        : "Profil introuvable. Vérifiez que votre ligne existe dans profiles."
+        : "Profil introuvable. Vérifiez la ligne correspondante dans profiles."
     );
   }
 
   currentProfile = {
     id: data.id,
-    email: data.Courriel,
+    email: currentUser.email,
     full_name: data.nom_complet,
     role: data["rôle"],
     status: data.statut
   };
 
-  if (currentProfile.status !== "approved") {
+  if (!isApproved(currentProfile.status)) {
     await supabaseClient.auth.signOut();
 
     currentUser = null;
@@ -391,21 +452,29 @@ async function logout() {
   const { error } = await supabaseClient.auth.signOut();
 
   if (error) {
-    return notify("Impossible de vous déconnecter.");
+    return notify(`Impossible de vous déconnecter : ${error.message}`);
   }
 
   currentUser = null;
   currentProfile = null;
+  mySchedules = [];
+  teamSchedules = [];
 
   if (liveClockTimer) {
     clearInterval(liveClockTimer);
+    liveClockTimer = null;
   }
 
   showLogin();
 }
 
 async function restoreSession() {
-  const { data } = await supabaseClient.auth.getSession();
+  const { data, error } = await supabaseClient.auth.getSession();
+
+  if (error) {
+    console.error("Restauration session :", error);
+    return showLogin();
+  }
 
   if (!data.session) {
     return showLogin();
@@ -415,7 +484,7 @@ async function restoreSession() {
   await loadCurrentProfile();
 }
 
-supabaseClient.auth.onAuthStateChange(event => {
+supabaseClient.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT") {
     currentUser = null;
     currentProfile = null;
@@ -654,11 +723,12 @@ async function loadTeamSchedules() {
     const result = await supabaseClient
       .from(TABLES.profiles)
       .select('id, nom_complet, statut')
-      .in("id", ids)
-      .eq("statut", "approved");
+      .in("id", ids);
 
     if (!result.error) {
-      profiles = result.data || [];
+      profiles = (result.data || []).filter(profile =>
+        isApproved(profile.statut)
+      );
     }
   }
 
@@ -757,9 +827,7 @@ function createAdminScheduleForm() {
   employeeSelect.id = "scheduleEmployee";
   employeeSelect.required = true;
 
-  employeeSelect.add(
-    new Option("Chargement des salariés…", "")
-  );
+  employeeSelect.add(new Option("Chargement des salariés…", ""));
 
   employeeWrap.append(employeeLabel, employeeSelect);
   grid.append(employeeWrap);
@@ -818,8 +886,7 @@ async function loadAdminEmployees() {
 
   const { data, error } = await supabaseClient
     .from(TABLES.profiles)
-    .select('id, nom_complet')
-    .eq("statut", "approved")
+    .select('id, nom_complet, statut')
     .order("nom_complet");
 
   if (error) {
@@ -833,9 +900,13 @@ async function loadAdminEmployees() {
     );
   }
 
+  const employees = (data || []).filter(profile =>
+    isApproved(profile.statut)
+  );
+
   select.replaceChildren(new Option("Choisir un salarié", ""));
 
-  (data || []).forEach(profile => {
+  employees.forEach(profile => {
     select.add(
       new Option(profile.nom_complet || "Collaborateur", profile.id)
     );
@@ -923,6 +994,10 @@ async function saveAdminSchedule(event) {
   await loadMySchedules();
   await loadTeamSchedules();
 }
+
+/* =========================================================
+   LISTE DES PLANNINGS ADMINISTRATEUR
+   ========================================================= */
 
 async function loadAdminSchedules() {
   if (!isAdmin()) return;
@@ -1025,9 +1100,7 @@ async function loadAdminSchedules() {
         .eq("id", row.id);
 
       if (deleteError) {
-        return notify(
-          `Suppression impossible : ${deleteError.message}`
-        );
+        return notify(`Suppression impossible : ${deleteError.message}`);
       }
 
       notify("Créneau supprimé.");
@@ -1301,6 +1374,10 @@ async function onLeaveSubmit(event) {
   const start = $("leaveStart").value;
   const end = $("leaveEnd").value;
 
+  if (!start || !end) {
+    return message("leaveMessage", "Veuillez choisir les deux dates.");
+  }
+
   if (end < start) {
     return message(
       "leaveMessage",
@@ -1523,8 +1600,7 @@ async function loadAccessRequests() {
 
   const { data, error } = await supabaseClient
     .from(TABLES.profiles)
-    .select('id, nom_complet, statut')
-    .eq("statut", "pending");
+    .select('id, nom_complet, statut');
 
   if (error) {
     return box.append(
@@ -1532,13 +1608,17 @@ async function loadAccessRequests() {
     );
   }
 
-  if (!data?.length) {
+  const pendingProfiles = (data || []).filter(profile =>
+    isPending(profile.statut)
+  );
+
+  if (!pendingProfiles.length) {
     return box.append(
       el("p", "Aucune demande en attente.", "muted")
     );
   }
 
-  data.forEach(profile => {
+  pendingProfiles.forEach(profile => {
     const card = el("article", "", "request-card");
 
     card.append(
@@ -1556,11 +1636,11 @@ async function loadAccessRequests() {
     button.addEventListener("click", async () => {
       const { error } = await supabaseClient
         .from(TABLES.profiles)
-        .update({ statut: "approved" })
+        .update({ statut: "approuvé" })
         .eq("id", profile.id);
 
       if (error) {
-        return notify(error.message);
+        return notify(`Erreur : ${error.message}`);
       }
 
       notify("Accès autorisé.");
@@ -1573,6 +1653,10 @@ async function loadAccessRequests() {
     box.append(card);
   });
 }
+
+/* =========================================================
+   ADMINISTRATION : ÉCHANGES
+   ========================================================= */
 
 async function loadAdminExchanges() {
   if (!isAdmin() || !$("adminExchangeRequests")) return;
@@ -1587,3 +1671,5 @@ async function loadAdminExchanges() {
     )
   );
 }
+
+console.log("SMART COLLABORATEUR chargé.");
