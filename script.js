@@ -7,7 +7,7 @@
 
 /* 1. CONFIGURATION SUPABASE */
 
-const SUPABASE_URL = "COLLE_ICI_TON_PROJECT_URL";
+const SUPABASE_URL = "https://xtqmwvmjzthtpkcakudl.supabase.co";
 
 const SUPABASE_KEY = "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
 
@@ -30,7 +30,7 @@ let currentProfile = null;
 
 const $ = id => document.getElementById(id);
 
-/* 3. OUTILS D'AFFICHAGE */
+/* 3. OUTILS */
 
 function showMessage(elementId, message, type = "error") {
     const element = $(elementId);
@@ -52,7 +52,11 @@ function setVisible(id, visible) {
 function createElement(tag, text, className = "") {
     const element = document.createElement(tag);
     element.textContent = text || "";
-    if (className) element.className = className;
+
+    if (className) {
+        element.className = className;
+    }
+
     return element;
 }
 
@@ -67,6 +71,20 @@ function formatDate(date) {
             year: "numeric"
         }
     );
+}
+
+function formatStatus(status) {
+    const statuses = {
+        pending: "En attente",
+        approved: "Acceptée",
+        rejected: "Refusée"
+    };
+
+    return statuses[status] || status || "Non renseigné";
+}
+
+function showError(message) {
+    alert(message);
 }
 
 /* 4. NAVIGATION */
@@ -105,7 +123,7 @@ function showSection(section) {
         leave: "Gestion de mes congés",
         exchange: "Échange d'horaires",
         profile: "Mon profil",
-        admin: "Administration"
+        admin: "Administration des accès"
     };
 
     if ($("pageTitle")) {
@@ -114,6 +132,7 @@ function showSection(section) {
     }
 
     if (section === "planning") loadSchedule();
+    if (section === "team") loadTeamSchedule();
     if (section === "leave") loadLeaves();
     if (section === "exchange") loadExchanges();
     if (section === "admin") loadAccessRequests();
@@ -122,7 +141,11 @@ function showSection(section) {
 /* 5. CONNEXION */
 
 async function login(email, password) {
-    showMessage("loginMessage", "Connexion en cours...", "success");
+    showMessage(
+        "loginMessage",
+        "Connexion en cours...",
+        "success"
+    );
 
     const { data, error } =
         await supabaseClient.auth.signInWithPassword({
@@ -133,41 +156,14 @@ async function login(email, password) {
     if (error) {
         showMessage(
             "loginMessage",
-            "Connexion impossible : vérifiez vos identifiants."
-        );
-        return;
-    }
-
-    const { data: profile, error: profileError } =
-        await supabaseClient
-            .from(TABLES.profiles)
-            .select("id, full_name, role, status")
-            .eq("id", data.user.id)
-            .single();
-
-    if (profileError || !profile) {
-        await supabaseClient.auth.signOut();
-        showMessage(
-            "loginMessage",
-            "Votre profil n'est pas encore disponible."
-        );
-        return;
-    }
-
-    if (profile.status !== "approved") {
-        await supabaseClient.auth.signOut();
-
-        showMessage(
-            "loginMessage",
-            "Votre compte est en attente de validation par la direction."
+            "Connexion impossible. Vérifiez votre adresse e-mail et votre mot de passe."
         );
         return;
     }
 
     currentUser = data.user;
-    currentProfile = profile;
 
-    await openApplication();
+    await loadCurrentProfile();
 }
 
 $("loginForm")?.addEventListener("submit", async event => {
@@ -179,7 +175,49 @@ $("loginForm")?.addEventListener("submit", async event => {
     );
 });
 
-/* 6. CREATION D'UN COMPTE */
+/* 6. CHARGEMENT DU PROFIL */
+
+async function loadCurrentProfile() {
+    const { data, error } = await supabaseClient
+        .from(TABLES.profiles)
+        .select("id, full_name, role, status")
+        .eq("id", currentUser.id)
+        .single();
+
+    if (error || !data) {
+        await supabaseClient.auth.signOut();
+        currentUser = null;
+
+        showLogin();
+
+        showMessage(
+            "loginMessage",
+            "Profil introuvable. Contactez la direction."
+        );
+        return;
+    }
+
+    currentProfile = data;
+
+    if (currentProfile.status !== "approved") {
+        await supabaseClient.auth.signOut();
+
+        currentUser = null;
+        currentProfile = null;
+
+        showLogin();
+
+        showMessage(
+            "loginMessage",
+            "Votre compte est en attente de validation par la direction."
+        );
+        return;
+    }
+
+    await openApplication();
+}
+
+/* 7. CREATION DE COMPTE */
 
 $("registerForm")?.addEventListener("submit", async event => {
     event.preventDefault();
@@ -188,13 +226,29 @@ $("registerForm")?.addEventListener("submit", async event => {
     const email = $("registerEmail").value.trim();
     const password = $("registerPassword").value;
 
+    if (name.length < 2) {
+        showMessage(
+            "registerMessage",
+            "Veuillez saisir votre nom et prénom."
+        );
+        return;
+    }
+
+    if (password.length < 8) {
+        showMessage(
+            "registerMessage",
+            "Le mot de passe doit contenir au moins 8 caractères."
+        );
+        return;
+    }
+
     showMessage(
         "registerMessage",
-        "Enregistrement de votre demande...",
+        "Création de votre demande...",
         "success"
     );
 
-    const { error } = await supabaseClient.auth.signUp({
+    const { data, error } = await supabaseClient.auth.signUp({
         email,
         password,
         options: {
@@ -207,28 +261,46 @@ $("registerForm")?.addEventListener("submit", async event => {
     if (error) {
         showMessage(
             "registerMessage",
-            "Impossible de créer la demande : " + error.message
+            "Erreur : " + error.message
         );
         return;
     }
 
-    showMessage(
-        "registerMessage",
-        "Votre demande a été enregistrée. Elle doit être validée par la direction avant votre première connexion.",
-        "success"
-    );
+    /*
+      IMPORTANT :
+      Le profil doit être créé automatiquement
+      par un trigger Supabase lors de l'inscription.
+      Son statut initial doit être pending.
+    */
+
+    if (data.user && !data.session) {
+        showMessage(
+            "registerMessage",
+            "Demande enregistrée. Consultez votre boîte e-mail pour confirmer votre adresse. Votre accès devra ensuite être validé par la direction.",
+            "success"
+        );
+    } else {
+        showMessage(
+            "registerMessage",
+            "Votre demande a été enregistrée. Elle doit être validée par la direction.",
+            "success"
+        );
+    }
 
     $("registerForm").reset();
 });
 
-/* 7. OUVERTURE DE L'APPLICATION */
+/* 8. OUVERTURE DE L'APPLICATION */
 
 async function openApplication() {
+    if (!currentUser || !currentProfile) return;
+
     setVisible("loginPage", false);
     setVisible("registerPage", false);
     setVisible("app", true);
 
-    const name = currentProfile.full_name || currentUser.email;
+    const name =
+        currentProfile.full_name || currentUser.email;
 
     if ($("userDisplay")) {
         $("userDisplay").textContent = "Bonjour, " + name;
@@ -245,25 +317,29 @@ async function openApplication() {
 
     if ($("profileRole")) {
         $("profileRole").textContent =
-            "Fonction : " + currentProfile.role;
+            "Fonction : " +
+            (currentProfile.role === "admin"
+                ? "Administrateur"
+                : "Collaborateur");
     }
 
-    const isAdmin = currentProfile.role === "admin";
-
-    setVisible("adminMenu", isAdmin);
+    setVisible(
+        "adminMenu",
+        currentProfile.role === "admin"
+    );
 
     showSection("home");
 
     await loadSchedule();
 }
 
-/* 8. DECONNEXION */
+/* 9. DECONNEXION */
 
 async function logout() {
     const { error } = await supabaseClient.auth.signOut();
 
     if (error) {
-        alert("Impossible de vous déconnecter.");
+        showError("Impossible de vous déconnecter.");
         return;
     }
 
@@ -272,6 +348,8 @@ async function logout() {
 
     showLogin();
 }
+
+/* 10. RESTAURATION DE SESSION */
 
 async function restoreSession() {
     const { data, error } =
@@ -284,27 +362,18 @@ async function restoreSession() {
 
     currentUser = data.session.user;
 
-    const { data: profile, error: profileError } =
-        await supabaseClient
-            .from(TABLES.profiles)
-            .select("id, full_name, role, status")
-            .eq("id", currentUser.id)
-            .single();
-
-    if (profileError || !profile || profile.status !== "approved") {
-        await supabaseClient.auth.signOut();
-        showLogin();
-        return;
-    }
-
-    currentProfile = profile;
-    await openApplication();
+    await loadCurrentProfile();
 }
 
-/* 9. PLANNING PERSONNEL */
+/* 11. PLANNING PERSONNEL */
 
 async function loadSchedule() {
     if (!currentUser) return;
+
+    const container = $("mySchedule");
+    const home = $("homeSchedule");
+
+    if (!container) return;
 
     const { data, error } = await supabaseClient
         .from(TABLES.schedules)
@@ -317,16 +386,98 @@ async function loadSchedule() {
         return;
     }
 
+    container.replaceChildren();
+
     if (!data || data.length === 0) {
-        return;
+        container.appendChild(
+            createElement(
+                "p",
+                "Aucun horaire enregistré pour le moment."
+            )
+        );
+    } else {
+        data.forEach(item => {
+            const card = createElement("div", "", "card");
+
+            card.appendChild(
+                createElement("h3", formatDate(item.work_date))
+            );
+
+            card.appendChild(
+                createElement(
+                    "p",
+                    "Horaires : " +
+                    item.start_time + " – " + item.end_time
+                )
+            );
+
+            if (item.description) {
+                card.appendChild(
+                    createElement("p", item.description)
+                );
+            }
+
+            container.appendChild(card);
+        });
     }
 
-    const container = $("mySchedule");
-    const home = $("homeSchedule");
+    if (home) {
+        home.replaceChildren();
 
+        if (!data || data.length === 0) {
+            home.appendChild(
+                createElement(
+                    "p",
+                    "Votre programme sera affiché ici."
+                )
+            );
+        } else {
+            data.slice(0, 3).forEach(item => {
+                home.appendChild(
+                    createElement(
+                        "p",
+                        formatDate(item.work_date) +
+                        " : " + item.start_time +
+                        " – " + item.end_time
+                    )
+                );
+            });
+        }
+    }
+}
+
+/* 12. PLANNING COLLECTIF */
+
+async function loadTeamSchedule() {
+    if (!currentUser) return;
+
+    const container = $("teamSchedule");
     if (!container) return;
 
     container.replaceChildren();
+
+    const { data, error } = await supabaseClient
+        .from(TABLES.schedules)
+        .select("work_date, start_time, end_time, description")
+        .order("work_date", { ascending: true });
+
+    if (error) {
+        container.appendChild(
+            createElement(
+                "p",
+                "Le planning collectif n'est pas encore accessible."
+            )
+        );
+        console.error(error.message);
+        return;
+    }
+
+    if (!data || data.length === 0) {
+        container.appendChild(
+            createElement("p", "Aucun planning collectif disponible.")
+        );
+        return;
+    }
 
     data.forEach(item => {
         const card = createElement("div", "", "card");
@@ -338,7 +489,6 @@ async function loadSchedule() {
         card.appendChild(
             createElement(
                 "p",
-                "Horaires : " +
                 item.start_time + " – " + item.end_time
             )
         );
@@ -351,24 +501,9 @@ async function loadSchedule() {
 
         container.appendChild(card);
     });
-
-    if (home) {
-        home.replaceChildren();
-
-        data.slice(0, 3).forEach(item => {
-            home.appendChild(
-                createElement(
-                    "p",
-                    formatDate(item.work_date) +
-                    " : " + item.start_time +
-                    " – " + item.end_time
-                )
-            );
-        });
-    }
 }
 
-/* 10. DEMANDES DE CONGES */
+/* 13. DEMANDES DE CONGES */
 
 $("leaveForm")?.addEventListener("submit", async event => {
     event.preventDefault();
@@ -379,7 +514,9 @@ $("leaveForm")?.addEventListener("submit", async event => {
     const end = $("leaveEnd").value;
 
     if (end < start) {
-        alert("La date de fin doit être postérieure à la date de début.");
+        showError(
+            "La date de fin doit être postérieure à la date de début."
+        );
         return;
     }
 
@@ -397,13 +534,15 @@ $("leaveForm")?.addEventListener("submit", async event => {
         .insert(request);
 
     if (error) {
-        alert("Erreur : " + error.message);
+        showError(
+            "Impossible d'envoyer la demande : " + error.message
+        );
         return;
     }
 
     $("leaveForm").reset();
 
-    alert("Votre demande a été envoyée à la direction.");
+    showError("Votre demande a été enregistrée.");
 
     await loadLeaves();
 });
@@ -417,7 +556,10 @@ async function loadLeaves() {
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false });
 
-    if (error) return;
+    if (error) {
+        console.error(error.message);
+        return;
+    }
 
     const container = $("leaveHistory");
     if (!container) return;
@@ -443,14 +585,23 @@ async function loadLeaves() {
         );
 
         card.appendChild(
-            createElement("p", "Statut : " + item.status)
+            createElement(
+                "p",
+                "Statut : " + formatStatus(item.status)
+            )
         );
+
+        if (item.comment) {
+            card.appendChild(
+                createElement("p", item.comment)
+            );
+        }
 
         container.appendChild(card);
     });
 }
 
-/* 11. ECHANGES D'HORAIRES */
+/* 14. ECHANGES D'HORAIRES */
 
 $("exchangeForm")?.addEventListener("submit", async event => {
     event.preventDefault();
@@ -473,13 +624,15 @@ $("exchangeForm")?.addEventListener("submit", async event => {
         .insert(request);
 
     if (error) {
-        alert("Erreur lors de l'envoi : " + error.message);
+        showError(
+            "Impossible d'envoyer la proposition : " + error.message
+        );
         return;
     }
 
     $("exchangeForm").reset();
 
-    alert("Votre proposition a été enregistrée.");
+    showError("Votre proposition a été enregistrée.");
 
     await loadExchanges();
 });
@@ -493,7 +646,10 @@ async function loadExchanges() {
         .eq("requester_id", currentUser.id)
         .order("created_at", { ascending: false });
 
-    if (error) return;
+    if (error) {
+        console.error(error.message);
+        return;
+    }
 
     const container = $("exchangeHistory");
     if (!container) return;
@@ -513,30 +669,37 @@ async function loadExchanges() {
         card.appendChild(
             createElement(
                 "p",
+                "Mon horaire : " +
                 formatDate(item.my_date) +
-                " : " + item.my_hours
+                " – " + item.my_hours
             )
         );
 
         card.appendChild(
             createElement(
                 "p",
-                "Horaire souhaité : " + item.colleague_hours
+                "Horaire souhaité : " +
+                formatDate(item.colleague_date) +
+                " – " + item.colleague_hours
             )
         );
 
         card.appendChild(
-            createElement("p", "Statut : " + item.status)
+            createElement(
+                "p",
+                "Statut : " + formatStatus(item.status)
+            )
         );
 
         container.appendChild(card);
     });
 }
 
-/* 12. ADMINISTRATION DES ACCES */
+/* 15. ADMINISTRATION DES ACCES */
 
 async function loadAccessRequests() {
-    if (!currentProfile || currentProfile.role !== "admin") {
+    if (!currentProfile ||
+        currentProfile.role !== "admin") {
         return;
     }
 
@@ -545,15 +708,21 @@ async function loadAccessRequests() {
         .select("id, full_name, role, status")
         .eq("status", "pending");
 
-    if (error) {
-        console.error(error.message);
-        return;
-    }
-
     const container = $("accessRequests");
     if (!container) return;
 
     container.replaceChildren();
+
+    if (error) {
+        container.appendChild(
+            createElement(
+                "p",
+                "Impossible de charger les demandes d'accès."
+            )
+        );
+        console.error(error.message);
+        return;
+    }
 
     if (!data || data.length === 0) {
         container.appendChild(
@@ -566,14 +735,21 @@ async function loadAccessRequests() {
         const card = createElement("div", "", "request-card");
 
         card.appendChild(
-            createElement("h3", profile.full_name || "Collaborateur")
+            createElement(
+                "h3",
+                profile.full_name || "Collaborateur"
+            )
         );
 
         card.appendChild(
             createElement("p", "Compte en attente de validation")
         );
 
-        const actions = createElement("div", "", "request-actions");
+        const actions = createElement(
+            "div",
+            "",
+            "request-actions"
+        );
 
         const approve = createElement(
             "button",
@@ -582,6 +758,7 @@ async function loadAccessRequests() {
         );
 
         approve.type = "button";
+
         approve.addEventListener("click", () =>
             updateAccess(profile.id, true)
         );
@@ -593,6 +770,7 @@ async function loadAccessRequests() {
         );
 
         reject.type = "button";
+
         reject.addEventListener("click", () =>
             updateAccess(profile.id, false)
         );
@@ -604,22 +782,31 @@ async function loadAccessRequests() {
 }
 
 async function updateAccess(userId, approved) {
-    if (!currentProfile || currentProfile.role !== "admin") {
-        alert("Accès administrateur requis.");
+    if (!currentProfile ||
+        currentProfile.role !== "admin") {
+        showError("Accès administrateur requis.");
         return;
     }
 
+    const procedure = approved
+        ? "approve_user_access"
+        : "reject_user_access";
+
     const { error } = await supabaseClient.rpc(
-        approved ? "approve_user_access" : "reject_user_access",
-        { target_user_id: userId }
+        procedure,
+        {
+            target_user_id: userId
+        }
     );
 
     if (error) {
-        alert("Action impossible : " + error.message);
+        showError(
+            "Action impossible : " + error.message
+        );
         return;
     }
 
-    alert(
+    showError(
         approved
             ? "Accès autorisé."
             : "Demande refusée."
@@ -628,17 +815,22 @@ async function updateAccess(userId, approved) {
     await loadAccessRequests();
 }
 
-/* 13. SURVEILLANCE DE LA SESSION */
+/* 16. SURVEILLANCE DE LA SESSION */
 
-supabaseClient.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") {
-        currentUser = null;
-        currentProfile = null;
-        showLogin();
+supabaseClient.auth.onAuthStateChange(
+    (event, session) => {
+        if (event === "SIGNED_OUT") {
+            currentUser = null;
+            currentProfile = null;
+            showLogin();
+        }
     }
-});
+);
 
-/* 14. DEMARRAGE */
+/* 17. DEMARRAGE DE L'APPLICATION */
 
-document.addEventListener("DOMContentLoaded", restoreSession);
+document.addEventListener(
+    "DOMContentLoaded",
+    restoreSession
+);
 
