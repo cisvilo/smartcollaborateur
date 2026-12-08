@@ -1,6 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,7 +11,7 @@
 
   <link rel="stylesheet" href="style.css">
 
-  <!-- SUPABASE : À CHARGER AVANT SCRIPT.JS -->
+  <!-- SUPABASE -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 
@@ -21,12 +22,16 @@
   ========================================== -->
 
   <div id="loginPage" class="login-container">
+
     <div class="login-card">
 
       <div class="logo">SC</div>
 
       <h1>SMART COLLABORATEUR</h1>
-      <p class="login-subtitle">LA MAISON BLEUE · SAINT-ANDRÉ</p>
+
+      <p class="login-subtitle">
+        LA MAISON BLEUE · SAINT-ANDRÉ
+      </p>
 
       <h2>Bienvenue dans votre espace</h2>
 
@@ -54,13 +59,16 @@
           placeholder="Votre mot de passe"
         >
 
-        <button type="submit">Se connecter</button>
+        <button type="submit">
+          Se connecter
+        </button>
 
       </form>
 
       <p id="loginMessage" class="message" aria-live="polite"></p>
 
       <div class="register">
+
         <p>Vous n'avez pas encore de compte ?</p>
 
         <button
@@ -70,14 +78,16 @@
         >
           Créer mon compte
         </button>
+
       </div>
 
     </div>
+
   </div>
 
 
   <!-- =========================================
-       CREATION DE COMPTE
+       CRÉATION DE COMPTE
   ========================================== -->
 
   <div id="registerPage" class="login-container hidden">
@@ -90,7 +100,9 @@
 
       <form id="registerForm">
 
-        <label for="registerName">Nom et prénom</label>
+        <label for="registerName">
+          Nom et prénom
+        </label>
 
         <input
           id="registerName"
@@ -100,7 +112,9 @@
           placeholder="Votre nom complet"
         >
 
-        <label for="registerEmail">Adresse e-mail</label>
+        <label for="registerEmail">
+          Adresse e-mail
+        </label>
 
         <input
           id="registerEmail"
@@ -110,7 +124,9 @@
           placeholder="Votre adresse e-mail"
         >
 
-        <label for="registerPassword">Mot de passe</label>
+        <label for="registerPassword">
+          Mot de passe
+        </label>
 
         <input
           id="registerPassword"
@@ -121,7 +137,9 @@
           placeholder="8 caractères minimum"
         >
 
-        <button type="submit">Envoyer ma demande</button>
+        <button type="submit">
+          Envoyer ma demande
+        </button>
 
       </form>
 
@@ -136,14 +154,17 @@
       </button>
 
     </div>
+
   </div>
 
 
   <!-- =========================================
-       APPLICATION
+       APPLICATION PRINCIPALE
   ========================================== -->
 
   <div id="app" class="app-shell hidden">
+
+    <!-- MENU LATÉRAL -->
 
     <aside class="sidebar">
 
@@ -152,7 +173,9 @@
         COLLABORATEUR<span></span>
       </div>
 
-      <p class="menu-title">ESPACE PERSONNEL</p>
+      <p class="menu-title">
+        ESPACE PERSONNEL
+      </p>
 
       <button class="nav-button active" data-section="home">
         ⌂ <span>Accueil</span>
@@ -178,15 +201,21 @@
         ◉ <span>Mon profil</span>
       </button>
 
+
+      <!-- MENU ADMINISTRATION -->
+
       <div id="adminMenu" class="hidden">
 
-        <p class="menu-title">ADMINISTRATION</p>
+        <p class="menu-title">
+          ADMINISTRATION
+        </p>
 
         <button class="nav-button" data-section="admin">
           ⚙ <span>Administration</span>
         </button>
 
       </div>
+
 
       <button id="logoutButton" class="logout">
         ↪ <span>Déconnexion</span>
@@ -195,7 +224,10 @@
     </aside>
 
 
+    <!-- CONTENU PRINCIPAL -->
+
     <main class="main-content">
+
 
       <!-- EN-TÊTE -->
 
@@ -207,7 +239,9 @@
             LA MAISON BLEUE · SAINT-ANDRÉ
           </p>
 
-          <h1 id="pageTitle">Mon espace professionnel</h1>
+          <h1 id="pageTitle">
+            Mon espace professionnel
+          </h1>
 
           <p class="top-subtitle">
             L'organisation quotidienne de votre équipe
@@ -220,7 +254,9 @@
       </header>
 
 
-      <!-- ACCUEIL -->
+      <!-- =====================================
+           ACCUEIL
+      ====================================== -->
 
       <section id="home" class="section">
 
@@ -232,7 +268,9 @@
               VOTRE ESPACE DE TRAVAIL
             </p>
 
-            <h2>Bienvenue dans SMART COLLABORATEUR</h2>
+            <h2>
+              Bienvenue dans SMART COLLABORATEUR
+            </h2>
 
             <p>
               Retrouvez votre planning, vos horaires réels
@@ -241,7 +279,9 @@
 
           </div>
 
-          <div class="welcome-mark">SC</div>
+          <div class="welcome-mark">
+            SC
+          </div>
 
         </div>
 
@@ -249,21 +289,35 @@
         <div class="stats-grid">
 
           <article class="stat-card">
+
             <span>Heures prévues cette semaine</span>
+
             <strong id="homePlannedHours">—</strong>
+
             <small>Selon votre planning</small>
+
           </article>
 
+
           <article class="stat-card">
+
             <span>Heures pointées</span>
+
             <strong id="homeActualHours">—</strong>
+
             <small>Selon vos pointages enregistrés</small>
+
           </article>
 
+
           <article class="stat-card">
+
             <span>Écart constaté</span>
+
             <strong id="homeDifference">—</strong>
+
             <small>Réel moins prévu</small>
+
           </article>
 
         </div>
@@ -274,8 +328,11 @@
           <div class="section-heading">
 
             <div>
+
               <p class="eyebrow">À VENIR</p>
+
               <h2>Mon programme</h2>
+
             </div>
 
             <button class="text-button" data-go="planning">
@@ -293,13 +350,17 @@
       </section>
 
 
-      <!-- PLANNING ET POINTEUSE -->
+      <!-- =====================================
+           PLANNING ET POINTEUSE
+      ====================================== -->
 
       <section id="planning" class="section hidden">
 
         <div class="section-intro">
 
-          <p class="eyebrow">ORGANISATION ET SUIVI</p>
+          <p class="eyebrow">
+            ORGANISATION ET SUIVI
+          </p>
 
           <h2>Planning & pointeuse</h2>
 
@@ -328,6 +389,8 @@
         </div>
 
 
+        <!-- PLANNING PRÉVISIONNEL -->
+
         <div id="plannedPanel" class="tab-panel">
 
           <div class="content-card">
@@ -345,15 +408,21 @@
         </div>
 
 
+        <!-- POINTEUSE -->
+
         <div id="punchPanel" class="tab-panel hidden">
 
           <div class="punch-layout">
 
             <div class="content-card punch-card">
 
-              <p class="eyebrow">POINTEUSE PERSONNELLE</p>
+              <p class="eyebrow">
+                POINTEUSE PERSONNELLE
+              </p>
 
-              <h3 id="punchDateLabel">Ma journée</h3>
+              <h3 id="punchDateLabel">
+                Ma journée
+              </h3>
 
               <p class="muted">
                 Enregistrez chaque étape au moment où elle se produit.
@@ -407,6 +476,8 @@
         </div>
 
 
+        <!-- COMPARAISON -->
+
         <div id="comparisonPanel" class="tab-panel hidden">
 
           <div class="content-card">
@@ -414,12 +485,14 @@
             <div class="section-heading">
 
               <div>
+
                 <h3>Prévu / réellement effectué</h3>
 
                 <p class="muted">
                   Comparaison calculée à partir du planning
                   et des pointages enregistrés.
                 </p>
+
               </div>
 
               <button id="refreshComparisonButton" class="secondary">
@@ -434,6 +507,7 @@
               <table>
 
                 <thead>
+
                   <tr>
                     <th>Date</th>
                     <th>Prévu</th>
@@ -443,12 +517,15 @@
                     <th>Écart</th>
                     <th>Résultat</th>
                   </tr>
+
                 </thead>
 
                 <tbody id="comparisonRows">
+
                   <tr>
                     <td colspan="7">Chargement…</td>
                   </tr>
+
                 </tbody>
 
               </table>
@@ -464,13 +541,17 @@
       </section>
 
 
-      <!-- PLANNING COLLECTIF -->
+      <!-- =====================================
+           PLANNING COLLECTIF
+      ====================================== -->
 
       <section id="team" class="section hidden">
 
         <div class="section-intro">
 
-          <p class="eyebrow">VIE DE L'ÉQUIPE</p>
+          <p class="eyebrow">
+            VIE DE L'ÉQUIPE
+          </p>
 
           <h2>Planning collectif</h2>
 
@@ -486,7 +567,9 @@
       </section>
 
 
-      <!-- CONGÉS -->
+      <!-- =====================================
+           CONGÉS ET ABSENCES
+      ====================================== -->
 
       <section id="leave" class="section hidden">
 
@@ -508,28 +591,57 @@
           <div class="form-grid">
 
             <div>
-              <label for="leaveStart">Date de début</label>
+
+              <label for="leaveStart">
+                Date de début
+              </label>
+
               <input type="date" id="leaveStart" required>
+
             </div>
 
+
             <div>
-              <label for="leaveEnd">Date de fin</label>
+
+              <label for="leaveEnd">
+                Date de fin
+              </label>
+
               <input type="date" id="leaveEnd" required>
+
             </div>
 
+
             <div>
-              <label for="leaveType">Type de demande</label>
+
+              <label for="leaveType">
+                Type de demande
+              </label>
 
               <select id="leaveType">
-                <option value="Congés payés">Congés payés</option>
-                <option value="Repos">Repos</option>
-                <option value="Autre">Autre</option>
+
+                <option value="Congés payés">
+                  Congés payés
+                </option>
+
+                <option value="Repos">
+                  Repos
+                </option>
+
+                <option value="Autre">
+                  Autre
+                </option>
+
               </select>
+
             </div>
+
 
             <div class="full-width">
 
-              <label for="leaveComment">Commentaire</label>
+              <label for="leaveComment">
+                Commentaire
+              </label>
 
               <textarea
                 id="leaveComment"
@@ -540,6 +652,7 @@
             </div>
 
           </div>
+
 
           <button type="submit" class="action-button primary">
             Envoyer à la direction
@@ -561,13 +674,17 @@
       </section>
 
 
-      <!-- ÉCHANGE HORAIRES -->
+      <!-- =====================================
+           ÉCHANGE D'HORAIRES
+      ====================================== -->
 
       <section id="exchange" class="section hidden">
 
         <div class="section-intro">
 
-          <p class="eyebrow">ORGANISATION DE L'ÉQUIPE</p>
+          <p class="eyebrow">
+            ORGANISATION DE L'ÉQUIPE
+          </p>
 
           <h2>Échanger un horaire</h2>
 
@@ -590,7 +707,11 @@
               </label>
 
               <select id="myShiftSelect" required>
-                <option value="">Chargement de mes créneaux…</option>
+
+                <option value="">
+                  Chargement de mes créneaux…
+                </option>
+
               </select>
 
             </div>
@@ -603,9 +724,11 @@
               </label>
 
               <select id="colleagueShiftSelect" required>
+
                 <option value="">
                   Sélectionnez un créneau du planning collectif
                 </option>
+
               </select>
 
             </div>
@@ -629,6 +752,7 @@
 
 
           <div id="exchangePreview" class="exchange-preview hidden"></div>
+
 
           <button type="submit" class="action-button primary">
             Envoyer la demande au collègue
@@ -655,7 +779,9 @@
       </section>
 
 
-      <!-- PROFIL -->
+      <!-- =====================================
+           PROFIL
+      ====================================== -->
 
       <section id="profile" class="section hidden">
 
@@ -667,10 +793,13 @@
 
         </div>
 
+
         <div class="content-card profile-card">
 
           <p id="profileName"></p>
+
           <p id="profileEmail"></p>
+
           <p id="profileRole"></p>
 
         </div>
@@ -678,7 +807,9 @@
       </section>
 
 
-      <!-- ADMINISTRATION -->
+      <!-- =====================================
+           ADMINISTRATION
+      ====================================== -->
 
       <section id="admin" class="section hidden">
 
@@ -715,6 +846,8 @@
       </section>
 
 
+      <!-- PIED DE PAGE -->
+
       <footer>
         SMART COLLABORATEUR · La Maison Bleue · Saint-André
       </footer>
@@ -725,8 +858,8 @@
 
 
   <!-- =========================================
-       SCRIPT PRINCIPAL
-       Toujours après le HTML et après Supabase
+       JAVASCRIPT
+       SUPABASE DOIT ÊTRE CHARGÉ AVANT
   ========================================== -->
 
   <script src="script.js"></script>
