@@ -648,45 +648,255 @@ async function loadTeamSchedules() {
 }
 
 
+
 /* =====================================================
-   17. POINTEUSE
+   17. POINTEUSE - CONNEXION SUPABASE
+   TABLE : pointages
 ===================================================== */
 
+function getTodayPunchRange() {
+  const now = new Date();
+
+  const start = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  const end = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1
+  );
+
+  return {
+    start: start.toISOString(),
+    end: end.toISOString()
+  };
+}
+
+// Récupérer les pointages du salarié connecté
+async function getTodayPunches() {
+  if (!currentUser) {
+    throw new Error("Vous devez être connecté.");
+  }
+
+  const { start, end } = getTodayPunchRange();
+
+  const { data, error } = await supabaseClient
+    .from("pointages")
+    .select("id, user_id, type_pointage, pointe_at")
+    .eq("user_id", currentUser.id)
+    .gte("pointe_at", start)
+    .lt("pointe_at", end)
+    .order("pointe_at", { ascending: true });
+
+  if (error) throw error;
+
+  return data || [];
+}
+
+// Traduction des actions
+function getPunchLabel(type) {
+  const labels = {
+    arrivee: "Arrivée",
+    debut_pause: "Début de pause",
+    fin_pause: "Reprise",
+    depart: "Départ"
+  };
+
+  return labels[type] || type;
+}
+
+// Afficher le dernier pointage
+function updatePunchStatus(punches) {
+  const element = $("punchStatus");
+
+  if (!element) return;
+
+  if (punches.length === 0) {
+    element.textContent =
+      "Aucun pointage enregistré aujourd'hui.";
+    return;
+  }
+
+  const last = punches[punches.length - 1];
+
+  const time = new Date(last.pointe_at)
+    .toLocaleTimeString("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+
+  element.textContent =
+    "Dernier pointage : " +
+    getPunchLabel(last.type_pointage) +
+    " à " + time;
+}
+
+// Actualiser l'affichage
+async function refreshPunchStatus() {
+  if (!currentUser) return;
+
+  try {
+    const punches = await getTodayPunches();
+    updatePunchStatus(punches);
+  } catch (error) {
+    console.error(error);
+
+    message(
+      "punchMessage",
+      "Erreur de chargement : " + error.message
+    );
+  }
+}
+
+// Vérifier l'ordre des pointages
+function isPunchActionAllowed(punches, action) {
+  if (punches.length === 0) {
+    return action === "arrivee";
+  }
+
+  const last =
+    punches[punches.length - 1].type_pointage;
+
+  if (last === "arrivee") {
+    return action === "debut_pause" ||
+           action === "depart";
+  }
+
+  if (last === "debut_pause") {
+    return action === "fin_pause";
+  }
+
+  if (last === "fin_pause") {
+    return action === "debut_pause" ||
+           action === "depart";
+  }
+
+  return false;
+}
+
+// Enregistrer un pointage dans Supabase
+async function registerPunch(action, button) {
+  if (!currentUser) {
+    message(
+      "punchMessage",
+      "Vous devez être connecté pour pointer."
+    );
+    return;
+  }
+
+  if (button) button.disabled = true;
+
+  message(
+    "punchMessage",
+    "Enregistrement en cours...",
+    "info"
+  );
+
+  try {
+    const punches = await getTodayPunches();
+
+    if (!isPunchActionAllowed(punches, action)) {
+      let explanation =
+        "Cette action n'est pas autorisée.";
+
+      if (punches.length === 0) {
+        explanation =
+          "Vous devez d'abord pointer votre arrivée.";
+      } else if (
+        punches[punches.length - 1].type_pointage === "debut_pause"
+      ) {
+        explanation =
+          "Vous devez enregistrer votre reprise.";
+      } else if (
+        punches[punches.length - 1].type_pointage === "depart"
+      ) {
+        explanation =
+          "Votre départ est déjà enregistré.";
+      }
+
+      message("punchMessage", explanation);
+      return;
+    }
+
+    const { error } = await supabaseClient
+      .from("pointages")
+      .insert({
+        user_id: currentUser.id,
+        type_pointage: action
+      });
+
+    if (error) throw error;
+
+    await refreshPunchStatus();
+
+    const time = new Date().toLocaleTimeString(
+      "fr-FR",
+      {
+        hour: "2-digit",
+        minute: "2-digit"
+      }
+    );
+
+    message(
+      "punchMessage",
+      getPunchLabel(action) +
+      " enregistrée à " + time + ".",
+      "success"
+    );
+
+  } catch (error) {
+    console.error("ERREUR POINTEUSE :", error);
+
+    message(
+      "punchMessage",
+      "Impossible d'enregistrer : " + error.message
+    );
+
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+// Connexion des quatre boutons
 function initializePunchButtons() {
 
-  $("clockInButton")?.addEventListener("click", () => {
-    message(
-      "punchMessage",
-      "La pointeuse doit être reliée à la table des pointages avant de pouvoir enregistrer votre arrivée.",
-      "info"
-    );
-  });
+  $("clockInButton")?.addEventListener(
+    "click",
+    event => registerPunch(
+      "arrivee",
+      event.currentTarget
+    )
+  );
 
-  $("breakStartButton")?.addEventListener("click", () => {
-    message(
-      "punchMessage",
-      "La fonction de pause doit être reliée à Supabase.",
-      "info"
-    );
-  });
+  $("breakStartButton")?.addEventListener(
+    "click",
+    event => registerPunch(
+      "debut_pause",
+      event.currentTarget
+    )
+  );
 
-  $("breakEndButton")?.addEventListener("click", () => {
-    message(
-      "punchMessage",
-      "La fonction de reprise doit être reliée à Supabase.",
-      "info"
-    );
-  });
+  $("breakEndButton")?.addEventListener(
+    "click",
+    event => registerPunch(
+      "fin_pause",
+      event.currentTarget
+    )
+  );
 
-  $("clockOutButton")?.addEventListener("click", () => {
-    message(
-      "punchMessage",
-      "La fonction de départ doit être reliée à Supabase.",
-      "info"
-    );
-  });
+  $("clockOutButton")?.addEventListener(
+    "click",
+    event => registerPunch(
+      "depart",
+      event.currentTarget
+    )
+  );
 
 }
+
 
 
 /* =====================================================
