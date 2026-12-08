@@ -1,7 +1,7 @@
 
 /* =====================================================
    SMART COLLABORATEUR
-   SCRIPT PRINCIPAL - VERSION CORRIGÉE
+   SCRIPT PRINCIPAL CORRIGÉ
    LA MAISON BLEUE - SAINT-ANDRÉ
 ===================================================== */
 
@@ -10,23 +10,11 @@
    1. CONFIGURATION SUPABASE
 ===================================================== */
 
-const SUPABASE_URL =
-  "https://xtqmwvmjzthtpkcakudl.supabase.co";
-
-const SUPABASE_ANON_KEY =
-  "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
+const SUPABASE_URL = "https://xtqmwvmjzthtpkcakudl.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
 
 if (!window.supabase) {
-  throw new Error(
-    "Supabase JS n'est pas chargé. Vérifie le HTML."
-  );
-}
-
-if (
-  !SUPABASE_URL.startsWith("https://") ||
-  !SUPABASE_ANON_KEY.startsWith("sb_publishable_")
-) {
-  throw new Error("Configuration Supabase incorrecte.");
+  throw new Error("Supabase JS n'est pas chargé. Vérifie le HTML.");
 }
 
 const supabaseClient = window.supabase.createClient(
@@ -56,14 +44,12 @@ function $(id) {
   return document.getElementById(id);
 }
 
-function show(elementId) {
-  const element = $(elementId);
-  if (element) element.classList.remove("hidden");
+function show(id) {
+  $(id)?.classList.remove("hidden");
 }
 
-function hide(elementId) {
-  const element = $(elementId);
-  if (element) element.classList.add("hidden");
+function hide(id) {
+  $(id)?.classList.add("hidden");
 }
 
 function message(id, text, type = "error") {
@@ -103,6 +89,51 @@ function formatTime(date = new Date()) {
   });
 }
 
+function parseScheduleDate(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function formatScheduleHours(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+
+  return remaining
+    ? `${hours} h ${remaining} min`
+    : `${hours} h`;
+}
+
+function getScheduleMinutes(schedule) {
+  if (!schedule.heure_debut || !schedule.heure_fin) return 0;
+
+  const [startHour, startMinute] =
+    schedule.heure_debut.split(":").map(Number);
+
+  const [endHour, endMinute] =
+    schedule.heure_fin.split(":").map(Number);
+
+  let duration =
+    endHour * 60 + endMinute -
+    startHour * 60 - startMinute;
+
+  // Gestion d'un horaire qui passe après minuit
+  if (duration < 0) duration += 24 * 60;
+
+  return Math.max(
+    0,
+    duration - Number(schedule.pause_minutes || 0)
+  );
+}
+
+function createCell(tag, value, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = value;
+
+  if (className) element.className = className;
+
+  return element;
+}
+
 
 /* =====================================================
    4. AFFICHAGE DES PAGES
@@ -131,7 +162,7 @@ function showApplication() {
 
 
 /* =====================================================
-   5. CONNEXION UTILISATEUR
+   5. CONNEXION
 ===================================================== */
 
 async function onLogin(event) {
@@ -141,41 +172,29 @@ async function onLogin(event) {
   const password = $("password")?.value;
 
   if (!email || !password) {
-    message(
-      "loginMessage",
-      "Veuillez saisir votre adresse e-mail et votre mot de passe."
-    );
+    message("loginMessage", "Veuillez saisir votre e-mail et votre mot de passe.");
     return;
   }
 
   message("loginMessage", "Connexion en cours...", "info");
 
-  const button = $("loginForm")?.querySelector(
-    'button[type="submit"]'
-  );
-
+  const button = $("loginForm")?.querySelector('button[type="submit"]');
   if (button) button.disabled = true;
 
   try {
-    const { data, error } =
-      await supabaseClient.auth.signInWithPassword({
-        email,
-        password
-      });
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email,
+      password
+    });
 
     if (error) throw error;
 
     currentUser = data.user;
-
     await loadCurrentProfile();
 
   } catch (error) {
     console.error("ERREUR CONNEXION :", error);
-
-    message(
-      "loginMessage",
-      "Connexion impossible : " + error.message
-    );
+    message("loginMessage", "Connexion impossible : " + error.message);
 
   } finally {
     if (button) button.disabled = false;
@@ -195,34 +214,27 @@ async function onRegister(event) {
   const password = $("registerPassword")?.value;
 
   if (!name || !email || !password) {
-    message(
-      "registerMessage",
-      "Veuillez remplir tous les champs."
-    );
+    message("registerMessage", "Veuillez remplir tous les champs.");
     return;
   }
 
   if (password.length < 8) {
-    message(
-      "registerMessage",
-      "Le mot de passe doit contenir au moins 8 caractères."
-    );
+    message("registerMessage", "Le mot de passe doit contenir au moins 8 caractères.");
     return;
   }
 
   message("registerMessage", "Envoi de la demande...", "info");
 
   try {
-    const { data, error } =
-      await supabaseClient.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: name
-          }
+    const { data, error } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: name
         }
-      });
+      }
+    });
 
     if (error) throw error;
 
@@ -238,17 +250,13 @@ async function onRegister(event) {
 
   } catch (error) {
     console.error("ERREUR INSCRIPTION :", error);
-
-    message(
-      "registerMessage",
-      "Impossible de créer le compte : " + error.message
-    );
+    message("registerMessage", "Impossible de créer le compte : " + error.message);
   }
 }
 
 
 /* =====================================================
-   7. CHARGEMENT DU PROFIL SUPABASE
+   7. CHARGEMENT DU PROFIL
    TABLE : profiles
 ===================================================== */
 
@@ -288,8 +296,6 @@ async function loadCurrentProfile() {
       status: data.statut
     };
 
-    console.log("PROFIL UTILISATEUR :", currentProfile);
-
     const status = String(data.statut || "")
       .trim()
       .toLowerCase();
@@ -322,6 +328,7 @@ async function loadCurrentProfile() {
     showApplication();
 
     await loadMySchedules();
+    await refreshPunchStatus();
 
   } catch (error) {
     console.error("ERREUR PROFIL :", error);
@@ -341,16 +348,14 @@ async function loadCurrentProfile() {
 function displayProfile() {
   if (!currentProfile) return;
 
-  const name =
-    currentProfile.full_name || "Collaborateur";
+  const name = currentProfile.full_name || "Collaborateur";
 
   if ($("profileName")) {
     $("profileName").textContent = "Nom : " + name;
   }
 
   if ($("profileEmail")) {
-    $("profileEmail").textContent =
-      "E-mail : " + currentProfile.email;
+    $("profileEmail").textContent = "E-mail : " + currentProfile.email;
   }
 
   if ($("profileRole")) {
@@ -362,12 +367,11 @@ function displayProfile() {
     $("userDisplay").textContent = name;
   }
 
-  const isAdmin =
-    String(currentProfile.role || "")
-      .trim()
-      .toLowerCase() === "admin";
+  const role = String(currentProfile.role || "")
+    .trim()
+    .toLowerCase();
 
-  if (isAdmin) {
+  if (["admin", "administrateur", "direction"].includes(role)) {
     show("adminMenu");
   } else {
     hide("adminMenu");
@@ -381,8 +385,7 @@ function displayProfile() {
 
 async function restoreSession() {
   try {
-    const { data, error } =
-      await supabaseClient.auth.getSession();
+    const { data, error } = await supabaseClient.auth.getSession();
 
     if (error) throw error;
 
@@ -392,7 +395,6 @@ async function restoreSession() {
     }
 
     currentUser = data.session.user;
-
     await loadCurrentProfile();
 
   } catch (error) {
@@ -401,7 +403,7 @@ async function restoreSession() {
 
     message(
       "loginMessage",
-      "Impossible de restaurer votre session."
+      "Impossible de restaurer votre session : " + error.message
     );
   }
 }
@@ -413,8 +415,7 @@ async function restoreSession() {
 
 async function logout() {
   try {
-    const { error } =
-      await supabaseClient.auth.signOut();
+    const { error } = await supabaseClient.auth.signOut();
 
     if (error) throw error;
 
@@ -441,7 +442,7 @@ async function logout() {
 
 
 /* =====================================================
-   11. NAVIGATION ENTRE LES RUBRIQUES
+   11. NAVIGATION
 ===================================================== */
 
 const sectionTitles = {
@@ -456,12 +457,11 @@ const sectionTitles = {
 
 function openSection(sectionId) {
   if (sectionId === "admin") {
-    const isAdmin =
-      String(currentProfile?.role || "")
-        .trim()
-        .toLowerCase() === "admin";
+    const role = String(currentProfile?.role || "")
+      .trim()
+      .toLowerCase();
 
-    if (!isAdmin) {
+    if (!["admin", "administrateur", "direction"].includes(role)) {
       notify("Accès réservé à la direction.");
       return;
     }
@@ -471,19 +471,14 @@ function openSection(sectionId) {
     section.classList.add("hidden");
   });
 
-  const selectedSection = $(sectionId);
+  $(sectionId)?.classList.remove("hidden");
 
-  if (selectedSection) {
-    selectedSection.classList.remove("hidden");
-  }
-
-  document.querySelectorAll(".nav-button[data-section]")
-    .forEach(button => {
-      button.classList.toggle(
-        "active",
-        button.dataset.section === sectionId
-      );
-    });
+  document.querySelectorAll(".nav-button[data-section]").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.section === sectionId
+    );
+  });
 
   if ($("pageTitle")) {
     $("pageTitle").textContent =
@@ -500,62 +495,52 @@ function openSection(sectionId) {
   }
 }
 
-
-/* =====================================================
-   12. NAVIGATION DES BOUTONS
-===================================================== */
-
 function initializeNavigation() {
-  document.querySelectorAll("[data-section]")
-    .forEach(button => {
-      button.addEventListener("click", () => {
-        openSection(button.dataset.section);
-      });
+  document.querySelectorAll("[data-section]").forEach(button => {
+    button.addEventListener("click", () => {
+      openSection(button.dataset.section);
     });
+  });
 
-  document.querySelectorAll("[data-go]")
-    .forEach(button => {
-      button.addEventListener("click", () => {
-        openSection(button.dataset.go);
-      });
+  document.querySelectorAll("[data-go]").forEach(button => {
+    button.addEventListener("click", () => {
+      openSection(button.dataset.go);
     });
+  });
 }
 
 
 /* =====================================================
-   13. ONGLETS DU PLANNING
+   12. ONGLETS
 ===================================================== */
 
 function initializeTabs() {
-  document.querySelectorAll("[data-tab]")
-    .forEach(button => {
-      button.addEventListener("click", () => {
-        const panelId = button.dataset.tab;
+  document.querySelectorAll("[data-tab]").forEach(button => {
+    button.addEventListener("click", () => {
+      const panelId = button.dataset.tab;
 
-        document.querySelectorAll(".tab-panel")
-          .forEach(panel => {
-            panel.classList.add("hidden");
-          });
-
-        document.querySelectorAll(".tab-button")
-          .forEach(tab => {
-            tab.classList.remove("active");
-          });
-
-        show(panelId);
-        button.classList.add("active");
-
-        if (panelId === "punchPanel") {
-          updatePunchDate();
-          refreshPunchStatus();
-        }
+      document.querySelectorAll(".tab-panel").forEach(panel => {
+        panel.classList.add("hidden");
       });
+
+      document.querySelectorAll(".tab-button").forEach(tab => {
+        tab.classList.remove("active");
+      });
+
+      show(panelId);
+      button.classList.add("active");
+
+      if (panelId === "punchPanel") {
+        updatePunchDate();
+        refreshPunchStatus();
+      }
     });
+  });
 }
 
 
 /* =====================================================
-   14. HORLOGE EN TEMPS RÉEL
+   13. HORLOGE
 ===================================================== */
 
 function updateClock() {
@@ -576,63 +561,15 @@ function startLiveClock() {
 
 function updatePunchDate() {
   if ($("punchDateLabel")) {
-    $("punchDateLabel").textContent =
-      formatDate(new Date());
+    $("punchDateLabel").textContent = formatDate(new Date());
   }
 }
 
 
-]
 /* =====================================================
-   15. PLANNING PERSONNEL
-   TABLEAU STYLE EXCEL
-   FILTRES + TRI + RECHERCHE
+   14. PLANNING PERSONNEL
+   TABLE : plannings_personnels
 ===================================================== */
-
-let mySchedules = [];
-
-function parseScheduleDate(value) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function formatScheduleHours(minutes) {
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
-
-  return remaining
-    ? `${hours} h ${remaining} min`
-    : `${hours} h`;
-}
-
-function getScheduleMinutes(schedule) {
-  const [startHour, startMinute] =
-    schedule.heure_debut.split(":").map(Number);
-
-  const [endHour, endMinute] =
-    schedule.heure_fin.split(":").map(Number);
-
-  return Math.max(
-    0,
-    endHour * 60 +
-    endMinute -
-    startHour * 60 -
-    startMinute -
-    Number(schedule.pause_minutes || 0)
-  );
-}
-
-function createCell(tag, value, className = "") {
-  const element = document.createElement(tag);
-
-  element.textContent = value;
-
-  if (className) {
-    element.className = className;
-  }
-
-  return element;
-}
 
 function displayScheduleTable(container, schedules, options = {}) {
   if (!container) return;
@@ -651,12 +588,9 @@ function displayScheduleTable(container, schedules, options = {}) {
   const wrapper = document.createElement("div");
   wrapper.className = "schedule-excel-wrapper";
 
-  let filteredSchedules = [...schedules];
-
   let sortColumn = "date_jour";
   let sortDirection = 1;
 
-  // Barre de filtres
   const filterBar = document.createElement("div");
   filterBar.className = "schedule-filter-bar";
 
@@ -668,16 +602,14 @@ function displayScheduleTable(container, schedules, options = {}) {
   const dayFilter = document.createElement("select");
   dayFilter.className = "schedule-filter-input";
 
-  const days = [
+  [
     ["", "Tous les jours"],
     ["1", "Lundi"],
     ["2", "Mardi"],
     ["3", "Mercredi"],
     ["4", "Jeudi"],
     ["5", "Vendredi"]
-  ];
-
-  days.forEach(([value, label]) => {
+  ].forEach(([value, label]) => {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = label;
@@ -699,19 +631,13 @@ function displayScheduleTable(container, schedules, options = {}) {
   reset.textContent = "Réinitialiser";
   reset.className = "schedule-reset-button";
 
-  filterBar.append(
-    search,
-    dayFilter,
-    dateFrom,
-    dateTo,
-    reset
-  );
+  filterBar.append(search, dayFilter, dateFrom, dateTo, reset);
 
-  if (withFilters) {
-    wrapper.appendChild(filterBar);
-  }
+  if (withFilters) wrapper.appendChild(filterBar);
 
-  // Tableau
+  const resultCount = document.createElement("p");
+  resultCount.className = "schedule-result-count";
+
   const tableContainer = document.createElement("div");
   tableContainer.className = "schedule-table-scroll";
 
@@ -791,26 +717,11 @@ function displayScheduleTable(container, schedules, options = {}) {
           `${schedule.heure_debut} ${schedule.heure_fin} ` +
           `${schedule.pause_minutes}`;
 
-        const matchesSearch =
-          searchable.toLowerCase().includes(query);
-
-        const matchesDay =
-          !dayFilter.value ||
-          date.getDay() === Number(dayFilter.value);
-
-        const matchesFrom =
-          !dateFrom.value ||
-          schedule.date_jour >= dateFrom.value;
-
-        const matchesTo =
-          !dateTo.value ||
-          schedule.date_jour <= dateTo.value;
-
         return (
-          matchesSearch &&
-          matchesDay &&
-          matchesFrom &&
-          matchesTo
+          searchable.toLowerCase().includes(query) &&
+          (!dayFilter.value || date.getDay() === Number(dayFilter.value)) &&
+          (!dateFrom.value || schedule.date_jour >= dateFrom.value) &&
+          (!dateTo.value || schedule.date_jour <= dateTo.value)
         );
       });
     }
@@ -827,10 +738,7 @@ function displayScheduleTable(container, schedules, options = {}) {
 
     if (!results.length) {
       const row = document.createElement("tr");
-      const cell = createCell(
-        "td",
-        "Aucun résultat pour ces filtres."
-      );
+      const cell = createCell("td", "Aucun résultat pour ces filtres.");
 
       cell.colSpan = 6;
       cell.className = "schedule-empty-cell";
@@ -841,7 +749,6 @@ function displayScheduleTable(container, schedules, options = {}) {
 
     results.forEach(schedule => {
       const row = document.createElement("tr");
-
       const date = parseScheduleDate(schedule.date_jour);
 
       const dateLabel = date.toLocaleDateString("fr-FR", {
@@ -854,27 +761,20 @@ function displayScheduleTable(container, schedules, options = {}) {
         weekday: "long"
       });
 
-      const duration = getScheduleMinutes(schedule);
-
       const values = [
         dateLabel,
         dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1),
-        schedule.heure_debut.slice(0, 5),
-        schedule.heure_fin.slice(0, 5),
+        (schedule.heure_debut || "").slice(0, 5),
+        (schedule.heure_fin || "").slice(0, 5),
         `${schedule.pause_minutes ?? 0} min`,
-        formatScheduleHours(duration)
+        formatScheduleHours(getScheduleMinutes(schedule))
       ];
 
       values.forEach((value, index) => {
         const cell = createCell("td", value);
 
-        if (index === 5) {
-          cell.className = "schedule-duration";
-        }
-
-        if (index === 2 || index === 3) {
-          cell.className = "schedule-time";
-        }
+        if (index === 5) cell.className = "schedule-duration";
+        if (index === 2 || index === 3) cell.className = "schedule-time";
 
         row.appendChild(cell);
       });
@@ -887,9 +787,6 @@ function displayScheduleTable(container, schedules, options = {}) {
         `${results.length} résultat(s) sur ${schedules.length}`;
     }
   }
-
-  const resultCount = document.createElement("p");
-  resultCount.className = "schedule-result-count";
 
   if (withFilters) {
     [search, dayFilter, dateFrom, dateTo].forEach(input => {
@@ -922,8 +819,7 @@ async function loadMySchedules() {
   const homeContainer = $("homeSchedule");
 
   if (personalContainer) {
-    personalContainer.textContent =
-      "Chargement de votre planning...";
+    personalContainer.textContent = "Chargement de votre planning...";
   }
 
   if (homeContainer) {
@@ -933,9 +829,7 @@ async function loadMySchedules() {
   try {
     const { data, error } = await supabaseClient
       .from("plannings_personnels")
-      .select(
-        "id, date_jour, heure_debut, heure_fin, pause_minutes"
-      )
+      .select("id, date_jour, heure_debut, heure_fin, pause_minutes")
       .eq("user_id", currentUser.id)
       .order("date_jour", { ascending: true });
 
@@ -943,13 +837,8 @@ async function loadMySchedules() {
 
     mySchedules = data || [];
 
-    // Tableau complet avec filtres
-    displayScheduleTable(
-      personalContainer,
-      mySchedules
-    );
+    displayScheduleTable(personalContainer, mySchedules);
 
-    // Aperçu des cinq prochaines journées
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -963,14 +852,11 @@ async function loadMySchedules() {
       { withFilters: false }
     );
 
-    // Calcul des heures prévues cette semaine
     const monday = new Date(today);
-
     const weekday = monday.getDay();
 
     monday.setDate(
-      monday.getDate() -
-      (weekday === 0 ? 6 : weekday - 1)
+      monday.getDate() - (weekday === 0 ? 6 : weekday - 1)
     );
 
     const nextMonday = new Date(monday);
@@ -979,32 +865,25 @@ async function loadMySchedules() {
     const weeklyMinutes = mySchedules
       .filter(schedule => {
         const date = parseScheduleDate(schedule.date_jour);
-
         return date >= monday && date < nextMonday;
       })
-      .reduce(
-        (total, schedule) =>
-          total + getScheduleMinutes(schedule),
-        0
-      );
+      .reduce((total, schedule) => {
+        return total + getScheduleMinutes(schedule);
+      }, 0);
 
     if ($("homePlannedHours")) {
       $("homePlannedHours").textContent =
         formatScheduleHours(weeklyMinutes);
     }
 
-    console.log(
-      "PLANNING PERSONNEL CHARGÉ :",
-      mySchedules
-    );
+    console.log("PLANNING PERSONNEL CHARGÉ :", mySchedules);
 
   } catch (error) {
     console.error("ERREUR PLANNING :", error);
 
     if (personalContainer) {
       personalContainer.textContent =
-        "Impossible de charger votre planning : " +
-        error.message;
+        "Impossible de charger votre planning : " + error.message;
     }
 
     if (homeContainer) {
@@ -1016,13 +895,11 @@ async function loadMySchedules() {
 
 
 /* =====================================================
-   16. PLANNING COLLECTIF
-   CONSERVÉ SANS MODIFICATION FONCTIONNELLE
+   15. PLANNING COLLECTIF
 ===================================================== */
 
 async function loadTeamSchedules() {
   const container = $("teamSchedule");
-
   if (!container) return;
 
   container.textContent =
@@ -1031,7 +908,7 @@ async function loadTeamSchedules() {
 
 
 /* =====================================================
-   17. POINTEUSE - CONNEXION SUPABASE
+   16. POINTEUSE
    TABLE : pointages
 ===================================================== */
 
@@ -1087,29 +964,109 @@ function getPunchLabel(type) {
   return labels[type] || type;
 }
 
-function updatePunchStatus(punches) {
-  const element = $("punchStatus");
-
-  if (!element) return;
-
+function isPunchActionAllowed(punches, action) {
   if (punches.length === 0) {
-    element.textContent =
-      "Aucun pointage enregistré aujourd'hui.";
+    return action === "arrivee";
+  }
+
+  const last = punches[punches.length - 1].type_pointage;
+
+  if (last === "arrivee") {
+    return ["debut_pause", "depart"].includes(action);
+  }
+
+  if (last === "debut_pause") {
+    return action === "fin_pause";
+  }
+
+  if (last === "fin_pause") {
+    return ["debut_pause", "depart"].includes(action);
+  }
+
+  return false;
+}
+
+function updatePunchButtons(punches) {
+  const arrived = punches.some(p => p.type_pointage === "arrivee");
+  const last = punches.length
+    ? punches[punches.length - 1].type_pointage
+    : null;
+
+  if ($("clockInButton")) {
+    $("clockInButton").disabled = arrived;
+  }
+
+  if ($("breakStartButton")) {
+    $("breakStartButton").disabled =
+      !arrived || !["arrivee", "fin_pause"].includes(last);
+  }
+
+  if ($("breakEndButton")) {
+    $("breakEndButton").disabled = last !== "debut_pause";
+  }
+
+  if ($("clockOutButton")) {
+    $("clockOutButton").disabled =
+      !arrived || !["arrivee", "fin_pause"].includes(last);
+  }
+
+  if (last === "depart") {
+    if ($("breakStartButton")) $("breakStartButton").disabled = true;
+    if ($("breakEndButton")) $("breakEndButton").disabled = true;
+    if ($("clockOutButton")) $("clockOutButton").disabled = true;
+  }
+}
+
+function displayTodayPunches(punches) {
+  const container = $("todayPunchSummary");
+  if (!container) return;
+
+  container.replaceChildren();
+
+  if (!punches.length) {
+    container.textContent = "Aucun pointage enregistré aujourd'hui.";
+    return;
+  }
+
+  punches.forEach(punch => {
+    const line = document.createElement("div");
+    line.className = "punch-line";
+
+    const label = document.createElement("span");
+    label.textContent = getPunchLabel(punch.type_pointage);
+
+    const time = document.createElement("strong");
+    time.textContent = new Date(punch.pointe_at).toLocaleTimeString(
+      "fr-FR",
+      { hour: "2-digit", minute: "2-digit" }
+    );
+
+    line.append(label, time);
+    container.appendChild(line);
+  });
+}
+
+function updatePunchStatus(punches) {
+  updatePunchButtons(punches);
+  displayTodayPunches(punches);
+
+  if (!punches.length) {
+    message("punchMessage", "Aucun pointage enregistré aujourd'hui.", "info");
     return;
   }
 
   const last = punches[punches.length - 1];
 
-  const time = new Date(last.pointe_at)
-    .toLocaleTimeString("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit"
-    });
+  const time = new Date(last.pointe_at).toLocaleTimeString("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
 
-  element.textContent =
-    "Dernier pointage : " +
-    getPunchLabel(last.type_pointage) +
-    " à " + time;
+  message(
+    "punchMessage",
+    "Dernier pointage : " + getPunchLabel(last.type_pointage) + " à " + time + ".",
+    "info"
+  );
 }
 
 async function refreshPunchStatus() {
@@ -1118,81 +1075,33 @@ async function refreshPunchStatus() {
   try {
     const punches = await getTodayPunches();
     updatePunchStatus(punches);
+
   } catch (error) {
-    console.error(error);
+    console.error("ERREUR CHARGEMENT POINTEUSE :", error);
 
     message(
       "punchMessage",
-      "Erreur de chargement : " + error.message
+      "Erreur de chargement des pointages : " + error.message
     );
   }
-}
-
-function isPunchActionAllowed(punches, action) {
-  if (punches.length === 0) {
-    return action === "arrivee";
-  }
-
-  const last =
-    punches[punches.length - 1].type_pointage;
-
-  if (last === "arrivee") {
-    return action === "debut_pause" ||
-      action === "depart";
-  }
-
-  if (last === "debut_pause") {
-    return action === "fin_pause";
-  }
-
-  if (last === "fin_pause") {
-    return action === "debut_pause" ||
-      action === "depart";
-  }
-
-  return false;
 }
 
 async function registerPunch(action, button) {
   if (!currentUser) {
-    message(
-      "punchMessage",
-      "Vous devez être connecté pour pointer."
-    );
+    message("punchMessage", "Vous devez être connecté pour pointer.");
     return;
   }
 
   if (button) button.disabled = true;
 
-  message(
-    "punchMessage",
-    "Enregistrement en cours...",
-    "info"
-  );
+  message("punchMessage", "Enregistrement en cours...", "info");
 
   try {
     const punches = await getTodayPunches();
 
     if (!isPunchActionAllowed(punches, action)) {
-      let explanation =
-        "Cette action n'est pas autorisée.";
-
-      if (punches.length === 0) {
-        explanation =
-          "Vous devez d'abord pointer votre arrivée.";
-      } else if (
-        punches[punches.length - 1].type_pointage === "debut_pause"
-      ) {
-        explanation =
-          "Vous devez enregistrer votre reprise.";
-      } else if (
-        punches[punches.length - 1].type_pointage === "depart"
-      ) {
-        explanation =
-          "Votre départ est déjà enregistré.";
-      }
-
-      message("punchMessage", explanation);
+      message("punchMessage", "Cette action n'est pas autorisée.");
+      updatePunchButtons(punches);
       return;
     }
 
@@ -1205,20 +1114,17 @@ async function registerPunch(action, button) {
 
     if (error) throw error;
 
-    await refreshPunchStatus();
+    const updatedPunches = await getTodayPunches();
+    updatePunchStatus(updatedPunches);
 
-    const time = new Date().toLocaleTimeString(
-      "fr-FR",
-      {
-        hour: "2-digit",
-        minute: "2-digit"
-      }
-    );
+    const time = new Date().toLocaleTimeString("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
 
     message(
       "punchMessage",
-      getPunchLabel(action) +
-      " enregistrée à " + time + ".",
+      getPunchLabel(action) + " enregistrée à " + time + ".",
       "success"
     );
 
@@ -1231,35 +1137,31 @@ async function registerPunch(action, button) {
     );
 
   } finally {
-    if (button) button.disabled = false;
+    await refreshPunchStatus();
   }
 }
 
 function initializePunchButtons() {
-  $("clockInButton")?.addEventListener(
-    "click",
-    event => registerPunch("arrivee", event.currentTarget)
-  );
+  $("clockInButton")?.addEventListener("click", event => {
+    registerPunch("arrivee", event.currentTarget);
+  });
 
-  $("breakStartButton")?.addEventListener(
-    "click",
-    event => registerPunch("debut_pause", event.currentTarget)
-  );
+  $("breakStartButton")?.addEventListener("click", event => {
+    registerPunch("debut_pause", event.currentTarget);
+  });
 
-  $("breakEndButton")?.addEventListener(
-    "click",
-    event => registerPunch("fin_pause", event.currentTarget)
-  );
+  $("breakEndButton")?.addEventListener("click", event => {
+    registerPunch("fin_pause", event.currentTarget);
+  });
 
-  $("clockOutButton")?.addEventListener(
-    "click",
-    event => registerPunch("depart", event.currentTarget)
-  );
+  $("clockOutButton")?.addEventListener("click", event => {
+    registerPunch("depart", event.currentTarget);
+  });
 }
 
 
 /* =====================================================
-   18. DEMANDES DE CONGÉS
+   17. DEMANDES DE CONGÉS
 ===================================================== */
 
 function initializeLeaveForm() {
@@ -1268,7 +1170,7 @@ function initializeLeaveForm() {
 
     message(
       "leaveMessage",
-      "Le formulaire est prêt. Il reste à connecter la table des demandes de congés dans Supabase.",
+      "Le formulaire est prêt, mais la table des demandes de congés doit encore être connectée dans Supabase.",
       "info"
     );
   });
@@ -1276,7 +1178,7 @@ function initializeLeaveForm() {
 
 
 /* =====================================================
-   19. ÉCHANGES D'HORAIRES
+   18. ÉCHANGES D'HORAIRES
 ===================================================== */
 
 function initializeExchangeForm() {
@@ -1285,7 +1187,7 @@ function initializeExchangeForm() {
 
     message(
       "exchangeMessage",
-      "Le formulaire est prêt. Il reste à connecter les tables des échanges et des plannings dans Supabase.",
+      "Le formulaire est prêt, mais les tables des échanges et du planning collectif doivent encore être connectées dans Supabase.",
       "info"
     );
   });
@@ -1293,66 +1195,45 @@ function initializeExchangeForm() {
 
 
 /* =====================================================
-   20. COMPARAISON DES HEURES
+   19. COMPARAISON DES HEURES
 ===================================================== */
 
 function initializeComparison() {
-  $("refreshComparisonButton")?.addEventListener(
-    "click",
-    () => {
-      const container = $("comparisonRows");
+  $("refreshComparisonButton")?.addEventListener("click", () => {
+    const container = $("comparisonRows");
 
-      if (container) {
-        container.innerHTML = `
-          <tr>
-            <td colspan="7">
-              Les données seront disponibles après connexion
-              des tables de planning et de pointage.
-            </td>
-          </tr>
-        `;
-      }
-
-      if ($("comparisonTotal")) {
-        $("comparisonTotal").textContent =
-          "Comparaison en attente de configuration.";
-      }
+    if (container) {
+      container.innerHTML = `
+        <tr>
+          <td colspan="7">
+            La comparaison sera disponible après connexion
+            des données de planning et de pointage.
+          </td>
+        </tr>
+      `;
     }
-  );
+
+    if ($("comparisonTotal")) {
+      $("comparisonTotal").textContent =
+        "Comparaison en attente de configuration.";
+    }
+  });
 }
 
 
 /* =====================================================
-   21. INITIALISATION GÉNÉRALE
+   20. INITIALISATION GÉNÉRALE
 ===================================================== */
 
 function initializeApp() {
   console.log("SMART COLLABORATEUR : INITIALISATION");
 
-  $("loginForm")?.addEventListener(
-    "submit",
-    onLogin
-  );
+  $("loginForm")?.addEventListener("submit", onLogin);
+  $("registerForm")?.addEventListener("submit", onRegister);
+  $("logoutButton")?.addEventListener("click", logout);
 
-  $("registerForm")?.addEventListener(
-    "submit",
-    onRegister
-  );
-
-  $("logoutButton")?.addEventListener(
-    "click",
-    logout
-  );
-
-  $("showRegisterButton")?.addEventListener(
-    "click",
-    showRegister
-  );
-
-  $("backToLoginButton")?.addEventListener(
-    "click",
-    showLogin
-  );
+  $("showRegisterButton")?.addEventListener("click", showRegister);
+  $("backToLoginButton")?.addEventListener("click", showLogin);
 
   initializeNavigation();
   initializeTabs();
@@ -1362,20 +1243,16 @@ function initializeApp() {
   initializeComparison();
 
   showLogin();
-
   restoreSession();
 }
 
 
 /* =====================================================
-   22. DÉMARRAGE
+   21. DÉMARRAGE
 ===================================================== */
 
 if (document.readyState === "loading") {
-  document.addEventListener(
-    "DOMContentLoaded",
-    initializeApp
-  );
+  document.addEventListener("DOMContentLoaded", initializeApp);
 } else {
   initializeApp();
 }
