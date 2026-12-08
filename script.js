@@ -603,35 +603,214 @@ function updatePunchDate() {
    15. PLANNING PERSONNEL
 ===================================================== */
 
+
+/* =====================================================
+   15. PLANNING PERSONNEL
+   TABLE SUPABASE : plannings_personnels
+   PLANNING INDIVIDUEL UNIQUEMENT
+===================================================== */
+
 async function loadMySchedules() {
+
   if (!currentUser) return;
 
-  const containers = [
-    $("mySchedule"),
-    $("homeSchedule")
-  ];
+  const personalContainer = $("mySchedule");
+  const homeContainer = $("homeSchedule");
 
-  const text =
-    "Le planning prévisionnel sera affiché ici après connexion à la table de planning Supabase.";
+  if (personalContainer) {
+    personalContainer.textContent =
+      "Chargement de votre planning...";
+  }
 
-  containers.forEach(container => {
-    if (container) {
-      container.textContent = text;
+  if (homeContainer) {
+    homeContainer.textContent = "Chargement...";
+  }
+
+  try {
+
+    // 1. Récupération du planning personnel
+    const { data, error } = await supabaseClient
+      .from("plannings_personnels")
+      .select("id, date_jour, heure_debut, heure_fin, pause_minutes")
+      .eq("user_id", currentUser.id)
+      .order("date_jour", { ascending: true });
+
+    if (error) throw error;
+
+    mySchedules = data || [];
+
+    // 2. Conversion des dates sans décalage horaire
+    function parseScheduleDate(value) {
+      const [year, month, day] = value.split("-").map(Number);
+      return new Date(year, month - 1, day);
     }
-  });
 
-  if ($("homePlannedHours")) {
-    $("homePlannedHours").textContent = "—";
+    // 3. Calcul du temps de travail après pause
+    function getScheduleMinutes(schedule) {
+
+      const [startHour, startMinute] =
+        schedule.heure_debut.split(":").map(Number);
+
+      const [endHour, endMinute] =
+        schedule.heure_fin.split(":").map(Number);
+
+      const total =
+        (endHour * 60 + startMinute * 0 + startMinute) -
+        (startHour * 60 + startMinute);
+
+      return Math.max(
+        0,
+        total - Number(schedule.pause_minutes || 0)
+      );
+    }
+
+    // 4. Formatage des heures
+    function formatHours(minutes) {
+
+      const hours = Math.floor(minutes / 60);
+      const remaining = minutes % 60;
+
+      return remaining === 0
+        ? `${hours} h`
+        : `${hours} h ${remaining} min`;
+    }
+
+    // 5. Affichage du planning
+    function displaySchedule(container, schedules) {
+
+      if (!container) return;
+
+      container.replaceChildren();
+
+      if (!schedules.length) {
+
+        const empty = document.createElement("p");
+
+        empty.className = "muted";
+        empty.textContent =
+          "Aucun horaire prévisionnel enregistré.";
+
+        container.appendChild(empty);
+
+        return;
+      }
+
+      schedules.forEach(schedule => {
+
+        const card = document.createElement("article");
+        card.className = "schedule-item";
+
+        const date = parseScheduleDate(schedule.date_jour);
+
+        const title = document.createElement("strong");
+
+        title.textContent = date.toLocaleDateString("fr-FR", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric"
+        });
+
+        const hours = document.createElement("p");
+
+        hours.textContent =
+          `Horaires : ${schedule.heure_debut.slice(0, 5)} – ` +
+          `${schedule.heure_fin.slice(0, 5)}`;
+
+        const pause = document.createElement("p");
+
+        pause.textContent =
+          `Pause : ${schedule.pause_minutes} minutes`;
+
+        const duration = document.createElement("p");
+
+        duration.textContent =
+          "Temps de travail prévu : " +
+          formatHours(getScheduleMinutes(schedule));
+
+        duration.style.fontWeight = "bold";
+
+        card.append(title, hours, pause, duration);
+
+        container.appendChild(card);
+
+      });
+    }
+
+    // 6. Planning individuel complet
+    displaySchedule(personalContainer, mySchedules);
+
+    // 7. Aperçu des cinq prochaines journées
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const upcomingSchedules = mySchedules.filter(schedule => {
+
+      return parseScheduleDate(schedule.date_jour) >= today;
+
+    });
+
+    displaySchedule(
+      homeContainer,
+      upcomingSchedules.slice(0, 5)
+    );
+
+    // 8. Calcul des heures prévues cette semaine
+    const monday = new Date(today);
+
+    const dayOfWeek = monday.getDay();
+
+    monday.setDate(
+      monday.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1)
+    );
+
+    const nextMonday = new Date(monday);
+
+    nextMonday.setDate(nextMonday.getDate() + 7);
+
+    const weeklySchedules = mySchedules.filter(schedule => {
+
+      const date = parseScheduleDate(schedule.date_jour);
+
+      return date >= monday && date < nextMonday;
+
+    });
+
+    const weeklyMinutes = weeklySchedules.reduce(
+      (total, schedule) =>
+        total + getScheduleMinutes(schedule),
+      0
+    );
+
+    if ($("homePlannedHours")) {
+      $("homePlannedHours").textContent =
+        formatHours(weeklyMinutes);
+    }
+
+    console.log(
+      "PLANNING PERSONNEL CHARGÉ :",
+      mySchedules
+    );
+
+  } catch (error) {
+
+    console.error("ERREUR PLANNING PERSONNEL :", error);
+
+    if (personalContainer) {
+      personalContainer.textContent =
+        "Impossible de charger votre planning : " +
+        error.message;
+    }
+
+    if (homeContainer) {
+      homeContainer.textContent =
+        "Impossible de charger votre planning.";
+    }
+
   }
 
-  if ($("homeActualHours")) {
-    $("homeActualHours").textContent = "—";
-  }
-
-  if ($("homeDifference")) {
-    $("homeDifference").textContent = "—";
-  }
 }
+
 
 
 /* =====================================================
