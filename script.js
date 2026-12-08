@@ -1,4 +1,8 @@
 
+/* =====================================================
+   CONNEXION UTILISATEUR
+===================================================== */
+
 async function onLogin(event) {
   event.preventDefault();
 
@@ -24,41 +28,56 @@ async function onLogin(event) {
 
   message("loginMessage", "Connexion en cours…", "success");
 
-  const { data, error } = await supabaseClient.auth.signInWithPassword({
-    email,
-    password
-  });
+  try {
+    const { data, error } =
+      await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+      });
 
-  if (error) {
-    console.error("ERREUR SUPABASE AUTH :", error);
+    if (error) {
+      console.error("ERREUR SUPABASE AUTH :", error);
 
-    let errorMessage = error.message;
+      let errorMessage = error.message;
 
-    if (error.message === "Invalid login credentials") {
-      errorMessage =
-        "Adresse e-mail ou mot de passe incorrect. Vérifiez vos identifiants ou réinitialisez votre mot de passe.";
+      if (error.message === "Invalid login credentials") {
+        errorMessage =
+          "Adresse e-mail ou mot de passe incorrect.";
+      }
+
+      if (error.message === "Email not confirmed") {
+        errorMessage =
+          "Votre adresse e-mail n'est pas encore confirmée.";
+      }
+
+      return message("loginMessage", errorMessage);
     }
 
-    if (error.message === "Email not confirmed") {
-      errorMessage =
-        "Votre adresse e-mail n'est pas encore confirmée. Consultez votre boîte mail.";
+    if (!data.user) {
+      return message(
+        "loginMessage",
+        "Supabase n'a retourné aucun utilisateur."
+      );
     }
 
-    return message("loginMessage", errorMessage);
-  }
+    currentUser = data.user;
 
-  if (!data.user) {
-    return message(
+    await loadCurrentProfile();
+
+  } catch (error) {
+    console.error("ERREUR CONNEXION :", error);
+
+    message(
       "loginMessage",
-      "Supabase n'a retourné aucun utilisateur."
+      "Erreur pendant la connexion : " + error.message
     );
   }
-
-  currentUser = data.user;
-
-  await loadCurrentProfile();
 }
 
+
+/* =====================================================
+   INSCRIPTION UTILISATEUR
+===================================================== */
 
 async function onRegister(event) {
   event.preventDefault();
@@ -94,38 +113,54 @@ async function onRegister(event) {
     "success"
   );
 
-  const { data, error } = await supabaseClient.auth.signUp({
-    email,
-    password,
-    options: {
-      data: {
-        full_name: name
+  try {
+    const { data, error } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: name
+        }
       }
-    }
-  });
+    });
 
-  if (error) {
+    if (error) {
+      console.error("ERREUR INSCRIPTION :", error);
+
+      return message(
+        "registerMessage",
+        "Inscription impossible : " + error.message
+      );
+    }
+
+    $("registerForm")?.reset();
+
+    message(
+      "registerMessage",
+      data.session
+        ? "Compte créé. Votre profil doit maintenant être validé par la direction."
+        : "Compte créé. Consultez votre boîte mail pour confirmer votre adresse. Votre profil devra ensuite être validé par la direction.",
+      "success"
+    );
+
+  } catch (error) {
     console.error("ERREUR INSCRIPTION :", error);
 
-    return message(
+    message(
       "registerMessage",
-      `Inscription impossible : ${error.message}`
+      "Erreur pendant l'inscription : " + error.message
     );
   }
-
-  $("registerForm")?.reset();
-
-  message(
-    "registerMessage",
-    data.session
-      ? "Compte créé. Votre profil doit maintenant être créé et validé par la direction."
-      : "Compte créé. Consultez votre boîte mail pour confirmer votre adresse. Votre profil devra ensuite être validé par la direction.",
-    "success"
-  );
 }
 
 
+/* =====================================================
+   CHARGEMENT DU PROFIL
+   Colonnes Supabase : full_name, role, status
+===================================================== */
+
 async function loadCurrentProfile() {
+
   if (!currentUser) {
     return message(
       "loginMessage",
@@ -133,110 +168,208 @@ async function loadCurrentProfile() {
     );
   }
 
-  const { data, error } = await supabaseClient
-    .from(TABLES.profiles)
-    .select('id, nom_complet, "rôle", statut')
-    .eq("id", currentUser.id)
-    .maybeSingle();
+  message(
+    "loginMessage",
+    "Chargement de votre profil…",
+    "success"
+  );
 
-  if (error) {
-    console.error("ERREUR LECTURE PROFIL :", error);
+  try {
+    const { data, error } = await supabaseClient
+      .from("profiles")
+      .select("id, full_name, role, status")
+      .eq("id", currentUser.id)
+      .maybeSingle();
 
-    return message(
+    if (error) {
+      console.error("ERREUR LECTURE PROFIL :", error);
+
+      return message(
+        "loginMessage",
+        "Impossible de lire votre profil : " + error.message
+      );
+    }
+
+    if (!data) {
+      console.error(
+        "Profil absent pour l'utilisateur :",
+        currentUser.id
+      );
+
+      return message(
+        "loginMessage",
+        "Connexion réussie, mais votre profil est introuvable dans la table profiles."
+      );
+    }
+
+    currentProfile = {
+      id: data.id,
+      email: currentUser.email,
+      full_name: data.full_name,
+      role: data.role,
+      status: data.status
+    };
+
+    console.log("PROFIL CHARGÉ :", currentProfile);
+
+    if (data.status !== "approved") {
+
+      await supabaseClient.auth.signOut();
+
+      currentUser = null;
+      currentProfile = null;
+
+      showLogin();
+
+      return message(
+        "loginMessage",
+        "Votre compte n'est pas encore validé. Statut actuel : " +
+        (data.status || "non renseigné")
+      );
+    }
+
+    message(
       "loginMessage",
-      `Impossible de lire votre profil : ${error.message}`
+      "Connexion réussie !",
+      "success"
+    );
+
+    await openApplication();
+
+  } catch (error) {
+    console.error("ERREUR PROFIL :", error);
+
+    message(
+      "loginMessage",
+      "Erreur lors du chargement du profil : " + error.message
     );
   }
+}
 
-  if (!data) {
+
+/* =====================================================
+   RESTAURATION DE SESSION
+===================================================== */
+
+async function restoreSession() {
+
+  try {
+    const { data, error } =
+      await supabaseClient.auth.getSession();
+
+    if (error) {
+      console.error(
+        "ERREUR RESTAURATION SESSION :",
+        error
+      );
+
+      showLogin();
+      return;
+    }
+
+    if (!data.session) {
+      showLogin();
+      return;
+    }
+
+    currentUser = data.session.user;
+
+    await loadCurrentProfile();
+
+  } catch (error) {
     console.error(
-      "Profil absent pour l'utilisateur :",
-      currentUser.id
+      "ERREUR SESSION :",
+      error
     );
 
-    return message(
-      "loginMessage",
-      "Connexion Auth réussie, mais votre profil est introuvable dans la table profiles. Contactez la direction."
-    );
+    showLogin();
   }
+}
 
-  currentProfile = {
-    id: data.id,
-    email: currentUser.email,
-    full_name: data.nom_complet,
-    role: data["rôle"],
-    status: data.statut
-  };
 
-  console.log("PROFIL CHARGÉ :", currentProfile);
+/* =====================================================
+   DÉCONNEXION
+===================================================== */
 
-  if (!isApproved(currentProfile.status)) {
-    await supabaseClient.auth.signOut();
+async function logout() {
+
+  try {
+    const { error } =
+      await supabaseClient.auth.signOut();
+
+    if (error) {
+      console.error("ERREUR DÉCONNEXION :", error);
+
+      return notify(
+        "Impossible de vous déconnecter : " + error.message
+      );
+    }
 
     currentUser = null;
     currentProfile = null;
 
+    mySchedules = [];
+    teamSchedules = [];
+
+    if (liveClockTimer) {
+      clearInterval(liveClockTimer);
+      liveClockTimer = null;
+    }
+
     showLogin();
 
-    return message(
-      "loginMessage",
-      `Votre compte n'est pas encore validé. Statut actuel : ${data.statut || "non renseigné"}.`
-    );
-  }
-
-  await openApplication();
-}
-
-
-async function restoreSession() {
-  const { data, error } = await supabaseClient.auth.getSession();
-
-  if (error) {
-    console.error("ERREUR RESTAURATION SESSION :", error);
-    return showLogin();
-  }
-
-  if (!data.session) {
-    return showLogin();
-  }
-
-  currentUser = data.session.user;
-
-  await loadCurrentProfile();
-}
-
-
-async function logout() {
-  const { error } = await supabaseClient.auth.signOut();
-
-  if (error) {
+  } catch (error) {
     console.error("ERREUR DÉCONNEXION :", error);
 
-    return notify(
-      `Impossible de vous déconnecter : ${error.message}`
+    notify(
+      "Erreur pendant la déconnexion : " + error.message
     );
   }
-
-  currentUser = null;
-  currentProfile = null;
-  mySchedules = [];
-  teamSchedules = [];
-
-  if (liveClockTimer) {
-    clearInterval(liveClockTimer);
-    liveClockTimer = null;
-  }
-
-  showLogin();
 }
 
 
-/* Écoute des changements de session */
+/* =====================================================
+   ÉCOUTE DES CHANGEMENTS DE SESSION
+===================================================== */
 
 supabaseClient.auth.onAuthStateChange((event, session) => {
+
   if (event === "SIGNED_OUT") {
     currentUser = null;
     currentProfile = null;
+
     showLogin();
   }
+
 });
+
+
+/* =====================================================
+   BRANCHEMENT DES FORMULAIRES
+===================================================== */
+
+document.addEventListener("DOMContentLoaded", () => {
+
+  const loginForm = $("loginForm");
+  const registerForm = $("registerForm");
+
+  if (loginForm) {
+    loginForm.addEventListener("submit", onLogin);
+  } else {
+    console.error("Formulaire loginForm introuvable.");
+  }
+
+  if (registerForm) {
+    registerForm.addEventListener("submit", onRegister);
+  } else {
+    console.error("Formulaire registerForm introuvable.");
+  }
+
+  console.log(
+    "SMART COLLABORATEUR : formulaires initialisés."
+  );
+
+  restoreSession();
+
+});
+
