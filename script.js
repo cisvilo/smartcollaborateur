@@ -582,11 +582,338 @@ function updatePunchDate() {
 }
 
 
+]
 /* =====================================================
    15. PLANNING PERSONNEL
-   TABLE : plannings_personnels
-   PLANNING INDIVIDUEL UNIQUEMENT
+   TABLEAU STYLE EXCEL
+   FILTRES + TRI + RECHERCHE
 ===================================================== */
+
+let mySchedules = [];
+
+function parseScheduleDate(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function formatScheduleHours(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+
+  return remaining
+    ? `${hours} h ${remaining} min`
+    : `${hours} h`;
+}
+
+function getScheduleMinutes(schedule) {
+  const [startHour, startMinute] =
+    schedule.heure_debut.split(":").map(Number);
+
+  const [endHour, endMinute] =
+    schedule.heure_fin.split(":").map(Number);
+
+  return Math.max(
+    0,
+    endHour * 60 +
+    endMinute -
+    startHour * 60 -
+    startMinute -
+    Number(schedule.pause_minutes || 0)
+  );
+}
+
+function createCell(tag, value, className = "") {
+  const element = document.createElement(tag);
+
+  element.textContent = value;
+
+  if (className) {
+    element.className = className;
+  }
+
+  return element;
+}
+
+function displayScheduleTable(container, schedules, options = {}) {
+  if (!container) return;
+
+  const withFilters = options.withFilters !== false;
+
+  container.replaceChildren();
+
+  if (!schedules.length) {
+    container.appendChild(
+      createCell("p", "Aucun horaire prévisionnel enregistré.", "muted")
+    );
+    return;
+  }
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "schedule-excel-wrapper";
+
+  let filteredSchedules = [...schedules];
+
+  let sortColumn = "date_jour";
+  let sortDirection = 1;
+
+  // Barre de filtres
+  const filterBar = document.createElement("div");
+  filterBar.className = "schedule-filter-bar";
+
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "Rechercher un horaire...";
+  search.className = "schedule-filter-input";
+
+  const dayFilter = document.createElement("select");
+  dayFilter.className = "schedule-filter-input";
+
+  const days = [
+    ["", "Tous les jours"],
+    ["1", "Lundi"],
+    ["2", "Mardi"],
+    ["3", "Mercredi"],
+    ["4", "Jeudi"],
+    ["5", "Vendredi"]
+  ];
+
+  days.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    dayFilter.appendChild(option);
+  });
+
+  const dateFrom = document.createElement("input");
+  dateFrom.type = "date";
+  dateFrom.className = "schedule-filter-input";
+  dateFrom.title = "À partir du";
+
+  const dateTo = document.createElement("input");
+  dateTo.type = "date";
+  dateTo.className = "schedule-filter-input";
+  dateTo.title = "Jusqu'au";
+
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.textContent = "Réinitialiser";
+  reset.className = "schedule-reset-button";
+
+  filterBar.append(
+    search,
+    dayFilter,
+    dateFrom,
+    dateTo,
+    reset
+  );
+
+  if (withFilters) {
+    wrapper.appendChild(filterBar);
+  }
+
+  // Tableau
+  const tableContainer = document.createElement("div");
+  tableContainer.className = "schedule-table-scroll";
+
+  const table = document.createElement("table");
+  table.className = "schedule-excel-table";
+
+  const columns = [
+    { key: "date_jour", label: "Date" },
+    { key: "jour", label: "Jour" },
+    { key: "heure_debut", label: "Début" },
+    { key: "heure_fin", label: "Fin" },
+    { key: "pause_minutes", label: "Pause" },
+    { key: "duree", label: "Durée prévue" }
+  ];
+
+  const thead = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+
+  columns.forEach(column => {
+    const th = document.createElement("th");
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.className = "schedule-sort-button";
+    button.textContent = column.label + " ↕";
+
+    button.addEventListener("click", () => {
+      if (sortColumn === column.key) {
+        sortDirection *= -1;
+      } else {
+        sortColumn = column.key;
+        sortDirection = 1;
+      }
+
+      renderRows();
+    });
+
+    th.appendChild(button);
+    headerRow.appendChild(th);
+  });
+
+  thead.appendChild(headerRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  table.appendChild(tbody);
+
+  function getValue(schedule, key) {
+    if (key === "jour") {
+      return parseScheduleDate(schedule.date_jour).getDay();
+    }
+
+    if (key === "duree") {
+      return getScheduleMinutes(schedule);
+    }
+
+    return schedule[key];
+  }
+
+  function renderRows() {
+    tbody.replaceChildren();
+
+    let results = [...schedules];
+
+    if (withFilters) {
+      const query = search.value.trim().toLowerCase();
+
+      results = results.filter(schedule => {
+        const date = parseScheduleDate(schedule.date_jour);
+
+        const weekday = date.toLocaleDateString("fr-FR", {
+          weekday: "long"
+        });
+
+        const searchable =
+          `${schedule.date_jour} ${weekday} ` +
+          `${schedule.heure_debut} ${schedule.heure_fin} ` +
+          `${schedule.pause_minutes}`;
+
+        const matchesSearch =
+          searchable.toLowerCase().includes(query);
+
+        const matchesDay =
+          !dayFilter.value ||
+          date.getDay() === Number(dayFilter.value);
+
+        const matchesFrom =
+          !dateFrom.value ||
+          schedule.date_jour >= dateFrom.value;
+
+        const matchesTo =
+          !dateTo.value ||
+          schedule.date_jour <= dateTo.value;
+
+        return (
+          matchesSearch &&
+          matchesDay &&
+          matchesFrom &&
+          matchesTo
+        );
+      });
+    }
+
+    results.sort((a, b) => {
+      const first = getValue(a, sortColumn);
+      const second = getValue(b, sortColumn);
+
+      if (first < second) return -1 * sortDirection;
+      if (first > second) return 1 * sortDirection;
+
+      return 0;
+    });
+
+    if (!results.length) {
+      const row = document.createElement("tr");
+      const cell = createCell(
+        "td",
+        "Aucun résultat pour ces filtres."
+      );
+
+      cell.colSpan = 6;
+      cell.className = "schedule-empty-cell";
+
+      row.appendChild(cell);
+      tbody.appendChild(row);
+    }
+
+    results.forEach(schedule => {
+      const row = document.createElement("tr");
+
+      const date = parseScheduleDate(schedule.date_jour);
+
+      const dateLabel = date.toLocaleDateString("fr-FR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+      });
+
+      const dayLabel = date.toLocaleDateString("fr-FR", {
+        weekday: "long"
+      });
+
+      const duration = getScheduleMinutes(schedule);
+
+      const values = [
+        dateLabel,
+        dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1),
+        schedule.heure_debut.slice(0, 5),
+        schedule.heure_fin.slice(0, 5),
+        `${schedule.pause_minutes ?? 0} min`,
+        formatScheduleHours(duration)
+      ];
+
+      values.forEach((value, index) => {
+        const cell = createCell("td", value);
+
+        if (index === 5) {
+          cell.className = "schedule-duration";
+        }
+
+        if (index === 2 || index === 3) {
+          cell.className = "schedule-time";
+        }
+
+        row.appendChild(cell);
+      });
+
+      tbody.appendChild(row);
+    });
+
+    if (withFilters) {
+      resultCount.textContent =
+        `${results.length} résultat(s) sur ${schedules.length}`;
+    }
+  }
+
+  const resultCount = document.createElement("p");
+  resultCount.className = "schedule-result-count";
+
+  if (withFilters) {
+    [search, dayFilter, dateFrom, dateTo].forEach(input => {
+      input.addEventListener("input", renderRows);
+      input.addEventListener("change", renderRows);
+    });
+
+    reset.addEventListener("click", () => {
+      search.value = "";
+      dayFilter.value = "";
+      dateFrom.value = "";
+      dateTo.value = "";
+      renderRows();
+    });
+
+    wrapper.appendChild(resultCount);
+  }
+
+  tableContainer.appendChild(table);
+  wrapper.appendChild(tableContainer);
+  container.appendChild(wrapper);
+
+  renderRows();
+}
 
 async function loadMySchedules() {
   if (!currentUser) return;
@@ -616,153 +943,63 @@ async function loadMySchedules() {
 
     mySchedules = data || [];
 
-    console.log(
-      "PLANNING PERSONNEL CHARGÉ :",
+    // Tableau complet avec filtres
+    displayScheduleTable(
+      personalContainer,
       mySchedules
     );
 
-    // Conversion des dates sans décalage horaire.
-    function parseScheduleDate(value) {
-      const [year, month, day] = value
-        .split("-")
-        .map(Number);
-
-      return new Date(year, month - 1, day);
-    }
-
-    // Calcul correct du temps de travail.
-    function getScheduleMinutes(schedule) {
-      const [startHour, startMinute] =
-        schedule.heure_debut.split(":").map(Number);
-
-      const [endHour, endMinute] =
-        schedule.heure_fin.split(":").map(Number);
-
-      const start = startHour * 60 + startMinute;
-      const end = endHour * 60 + endMinute;
-
-      const pause = Number(schedule.pause_minutes || 0);
-
-      return Math.max(0, end - start - pause);
-    }
-
-    // Formatage des durées.
-    function formatHours(minutes) {
-      const hours = Math.floor(minutes / 60);
-      const remaining = minutes % 60;
-
-      return remaining === 0
-        ? `${hours} h`
-        : `${hours} h ${remaining} min`;
-    }
-
-    // Affichage des cartes de planning.
-    function displaySchedule(container, schedules) {
-      if (!container) return;
-
-      container.replaceChildren();
-
-      if (!schedules.length) {
-        const empty = document.createElement("p");
-
-        empty.className = "muted";
-        empty.textContent =
-          "Aucun horaire prévisionnel enregistré.";
-
-        container.appendChild(empty);
-        return;
-      }
-
-      schedules.forEach(schedule => {
-        const card = document.createElement("article");
-        card.className = "schedule-item";
-
-        const date = parseScheduleDate(schedule.date_jour);
-
-        const title = document.createElement("strong");
-
-        title.textContent = date.toLocaleDateString("fr-FR", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric"
-        });
-
-        const hours = document.createElement("p");
-
-        hours.textContent =
-          `Horaires : ${schedule.heure_debut.slice(0, 5)} – ` +
-          `${schedule.heure_fin.slice(0, 5)}`;
-
-        const pause = document.createElement("p");
-
-        pause.textContent =
-          `Pause : ${schedule.pause_minutes ?? 0} minutes`;
-
-        const duration = document.createElement("p");
-
-        duration.textContent =
-          "Temps de travail prévu : " +
-          formatHours(getScheduleMinutes(schedule));
-
-        duration.style.fontWeight = "bold";
-
-        card.append(title, hours, pause, duration);
-        container.appendChild(card);
-      });
-    }
-
-    // Planning personnel complet.
-    displaySchedule(personalContainer, mySchedules);
-
-    // Aperçu des cinq prochaines journées.
+    // Aperçu des cinq prochaines journées
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const upcomingSchedules = mySchedules.filter(schedule => {
+    const upcoming = mySchedules.filter(schedule => {
       return parseScheduleDate(schedule.date_jour) >= today;
     });
 
-    displaySchedule(
+    displayScheduleTable(
       homeContainer,
-      upcomingSchedules.slice(0, 5)
+      upcoming.slice(0, 5),
+      { withFilters: false }
     );
 
-    // Calcul des heures prévues cette semaine.
+    // Calcul des heures prévues cette semaine
     const monday = new Date(today);
-    const dayOfWeek = monday.getDay();
+
+    const weekday = monday.getDay();
 
     monday.setDate(
       monday.getDate() -
-      (dayOfWeek === 0 ? 6 : dayOfWeek - 1)
+      (weekday === 0 ? 6 : weekday - 1)
     );
 
     const nextMonday = new Date(monday);
     nextMonday.setDate(nextMonday.getDate() + 7);
 
-    const weeklySchedules = mySchedules.filter(schedule => {
-      const date = parseScheduleDate(schedule.date_jour);
+    const weeklyMinutes = mySchedules
+      .filter(schedule => {
+        const date = parseScheduleDate(schedule.date_jour);
 
-      return date >= monday && date < nextMonday;
-    });
-
-    const weeklyMinutes = weeklySchedules.reduce(
-      (total, schedule) => {
-        return total + getScheduleMinutes(schedule);
-      },
-      0
-    );
+        return date >= monday && date < nextMonday;
+      })
+      .reduce(
+        (total, schedule) =>
+          total + getScheduleMinutes(schedule),
+        0
+      );
 
     if ($("homePlannedHours")) {
       $("homePlannedHours").textContent =
-        formatHours(weeklyMinutes);
+        formatScheduleHours(weeklyMinutes);
     }
 
-  } catch (error) {
-    console.error(
-      "ERREUR PLANNING PERSONNEL :",
-      error
+    console.log(
+      "PLANNING PERSONNEL CHARGÉ :",
+      mySchedules
     );
+
+  } catch (error) {
+    console.error("ERREUR PLANNING :", error);
 
     if (personalContainer) {
       personalContainer.textContent =
@@ -772,8 +1009,7 @@ async function loadMySchedules() {
 
     if (homeContainer) {
       homeContainer.textContent =
-        "Impossible de charger votre planning : " +
-        error.message;
+        "Impossible de charger votre planning.";
     }
   }
 }
