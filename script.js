@@ -1,6 +1,7 @@
+
 /* =====================================================
    SMART COLLABORATEUR
-   SCRIPT PRINCIPAL - VERSION CORRIGÉE
+   SCRIPT PRINCIPAL CORRIGÉ
    LA MAISON BLEUE - SAINT-ANDRÉ
 ===================================================== */
 
@@ -16,16 +17,7 @@ const SUPABASE_ANON_KEY =
   "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
 
 if (!window.supabase) {
-  throw new Error(
-    "Supabase JS n'est pas chargé. Vérifie le HTML."
-  );
-}
-
-if (
-  !SUPABASE_URL.startsWith("https://") ||
-  !SUPABASE_ANON_KEY.startsWith("sb_publishable_")
-) {
-  throw new Error("Configuration Supabase incorrecte.");
+  throw new Error("Supabase JS n'est pas chargé dans le HTML.");
 }
 
 const supabaseClient = window.supabase.createClient(
@@ -55,14 +47,12 @@ function $(id) {
   return document.getElementById(id);
 }
 
-function show(elementId) {
-  const element = $(elementId);
-  if (element) element.classList.remove("hidden");
+function show(id) {
+  $(id)?.classList.remove("hidden");
 }
 
-function hide(elementId) {
-  const element = $(elementId);
-  if (element) element.classList.add("hidden");
+function hide(id) {
+  $(id)?.classList.add("hidden");
 }
 
 function message(id, text, type = "error") {
@@ -74,6 +64,17 @@ function message(id, text, type = "error") {
   }
 
   element.textContent = text;
+
+  element.classList.remove(
+    "message-success",
+    "message-error"
+  );
+
+  if (type === "success") {
+    element.classList.add("message-success");
+  } else if (type === "error") {
+    element.classList.add("message-error");
+  }
 
   element.style.color =
     type === "success" ? "#16803c" :
@@ -99,6 +100,40 @@ function formatTime(date = new Date()) {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit"
+  });
+}
+
+function parseScheduleDate(value) {
+  if (!value) return new Date(NaN);
+
+  const [year, month, day] = value
+    .split("-")
+    .map(Number);
+
+  return new Date(year, month - 1, day);
+}
+
+function formatScheduleHours(minutes) {
+  const safeMinutes = Math.max(0, Number(minutes) || 0);
+  const hours = Math.floor(safeMinutes / 60);
+  const remaining = safeMinutes % 60;
+
+  return remaining
+    ? `${hours} h ${remaining} min`
+    : `${hours} h`;
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    };
+
+    return entities[character];
   });
 }
 
@@ -209,7 +244,7 @@ async function onRegister(event) {
     return;
   }
 
-  message("registerMessage", "Envoi de la demande...", "info");
+  message("registerMessage", "Création du compte...", "info");
 
   try {
     const { data, error } =
@@ -230,7 +265,7 @@ async function onRegister(event) {
     message(
       "registerMessage",
       data.session
-        ? "Compte créé. Votre profil doit être validé par la direction."
+        ? "Compte créé. Vous pouvez vous connecter."
         : "Demande envoyée. Vérifiez votre boîte e-mail pour confirmer votre inscription.",
       "success"
     );
@@ -247,80 +282,93 @@ async function onRegister(event) {
 
 
 /* =====================================================
-   7. CHARGEMENT DU PROFIL SUPABASE
-   TABLE : profiles
+   7. CHARGEMENT DU PROFIL
+   TABLE FACULTATIVE : profiles
 ===================================================== */
 
 async function loadCurrentProfile() {
   if (!currentUser) return;
 
   try {
+    let profile = null;
+
     const { data, error } = await supabaseClient
       .from("profiles")
       .select('id, nom_complet, "rôle", statut')
       .eq("id", currentUser.id)
       .maybeSingle();
 
-    if (error) throw error;
-
-    if (!data) {
-      await supabaseClient.auth.signOut();
-
-      currentUser = null;
-      currentProfile = null;
-
-      showLogin();
-
-      message(
-        "loginMessage",
-        "Aucun profil professionnel n'est associé à ce compte. Contactez la direction."
+    if (error) {
+      // Si la table profiles n'existe pas encore,
+      // on utilise les informations de Supabase Auth.
+      console.warn(
+        "Table profiles indisponible :",
+        error.message
       );
-
-      return;
+    } else {
+      profile = data;
     }
 
-    currentProfile = {
-      id: data.id,
-      email: currentUser.email,
-      full_name: data.nom_complet,
-      role: data.rôle,
-      status: data.statut
-    };
+    if (profile) {
+      const status = String(profile.statut || "")
+        .trim()
+        .toLowerCase();
 
-    console.log("PROFIL UTILISATEUR :", currentProfile);
+      const acceptedStatuses = [
+        "approved",
+        "validé",
+        "valide",
+        "actif",
+        "active"
+      ];
 
-    const status = String(data.statut || "")
-      .trim()
-      .toLowerCase();
+      if (!acceptedStatuses.includes(status)) {
+        await supabaseClient.auth.signOut();
 
-    const acceptedStatuses = [
-      "approved",
-      "validé",
-      "valide",
-      "actif",
-      "active"
-    ];
+        currentUser = null;
+        currentProfile = null;
 
-    if (!acceptedStatuses.includes(status)) {
-      await supabaseClient.auth.signOut();
+        showLogin();
 
-      currentUser = null;
-      currentProfile = null;
+        message(
+          "loginMessage",
+          "Votre compte est en attente de validation par la direction."
+        );
 
-      showLogin();
+        return;
+      }
 
-      message(
-        "loginMessage",
-        "Votre compte est en attente de validation par la direction."
-      );
+      currentProfile = {
+        id: profile.id,
+        email: currentUser.email,
+        full_name:
+          profile.nom_complet ||
+          currentUser.user_metadata?.full_name ||
+          "Collaborateur",
+        role: profile.rôle || "salarié",
+        status: profile.statut
+      };
 
-      return;
+    } else {
+      // Sans ligne de profil, accès salarié par défaut.
+      // Aucun droit administrateur n'est attribué automatiquement.
+      currentProfile = {
+        id: currentUser.id,
+        email: currentUser.email,
+        full_name:
+          currentUser.user_metadata?.full_name ||
+          currentUser.email,
+        role: "salarié",
+        status: "authentifié"
+      };
     }
 
     displayProfile();
     showApplication();
 
     await loadMySchedules();
+
+    await refreshPunchStatus();
 
   } catch (error) {
     console.error("ERREUR PROFIL :", error);
@@ -440,7 +488,7 @@ async function logout() {
 
 
 /* =====================================================
-   11. NAVIGATION ENTRE LES RUBRIQUES
+   11. NAVIGATION
 ===================================================== */
 
 const sectionTitles = {
@@ -499,11 +547,6 @@ function openSection(sectionId) {
   }
 }
 
-
-/* =====================================================
-   12. NAVIGATION DES BOUTONS
-===================================================== */
-
 function initializeNavigation() {
   document.querySelectorAll("[data-section]")
     .forEach(button => {
@@ -522,7 +565,7 @@ function initializeNavigation() {
 
 
 /* =====================================================
-   13. ONGLETS DU PLANNING
+   12. ONGLETS DU PLANNING
 ===================================================== */
 
 function initializeTabs() {
@@ -532,14 +575,10 @@ function initializeTabs() {
         const panelId = button.dataset.tab;
 
         document.querySelectorAll(".tab-panel")
-          .forEach(panel => {
-            panel.classList.add("hidden");
-          });
+          .forEach(panel => panel.classList.add("hidden"));
 
         document.querySelectorAll(".tab-button")
-          .forEach(tab => {
-            tab.classList.remove("active");
-          });
+          .forEach(tab => tab.classList.remove("active"));
 
         show(panelId);
         button.classList.add("active");
@@ -554,7 +593,7 @@ function initializeTabs() {
 
 
 /* =====================================================
-   14. HORLOGE EN TEMPS RÉEL
+   13. HORLOGE
 ===================================================== */
 
 function updateClock() {
@@ -581,45 +620,37 @@ function updatePunchDate() {
 }
 
 
-]
 /* =====================================================
-   15. PLANNING PERSONNEL
-   TABLEAU STYLE EXCEL
-   FILTRES + TRI + RECHERCHE
+   14. CALCUL DES HORAIRES
 ===================================================== */
 
-let mySchedules = [];
-
-function parseScheduleDate(value) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function formatScheduleHours(minutes) {
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
-
-  return remaining
-    ? ${hours} h ${remaining} min
-    : ${hours} h;
-}
-
 function getScheduleMinutes(schedule) {
+  if (!schedule?.heure_debut || !schedule?.heure_fin) {
+    return 0;
+  }
+
   const [startHour, startMinute] =
     schedule.heure_debut.split(":").map(Number);
 
   const [endHour, endMinute] =
     schedule.heure_fin.split(":").map(Number);
 
+  let total =
+    endHour * 60 + endMinute -
+    startHour * 60 - startMinute;
+
+  if (total < 0) total += 24 * 60;
+
   return Math.max(
     0,
-    endHour * 60 +
-    endMinute -
-    startHour * 60 -
-    startMinute -
-    Number(schedule.pause_minutes || 0)
+    total - Number(schedule.pause_minutes || 0)
   );
 }
+
+
+/* =====================================================
+   15. TABLEAU DU PLANNING PERSONNEL
+===================================================== */
 
 function createCell(tag, value, className = "") {
   const element = document.createElement(tag);
@@ -642,22 +673,17 @@ function displayScheduleTable(container, schedules, options = {}) {
 
   if (!schedules.length) {
     container.appendChild(
-      createCell("p", "Aucun horaire prévisionnel enregistré.", "muted")
+      createCell(
+        "p",
+        "Aucun horaire prévisionnel enregistré.",
+        "muted"
+      )
     );
     return;
   }
 
   const wrapper = document.createElement("div");
   wrapper.className = "schedule-excel-wrapper";
-
-  let filteredSchedules = [...schedules];
-
-  let sortColumn = "date_jour";
-  let sortDirection = 1;
-
-  // Barre de filtres
-  const filterBar = document.createElement("div");
-  filterBar.className = "schedule-filter-bar";
 
   const search = document.createElement("input");
   search.type = "search";
@@ -667,16 +693,14 @@ function displayScheduleTable(container, schedules, options = {}) {
   const dayFilter = document.createElement("select");
   dayFilter.className = "schedule-filter-input";
 
-  const days = [
+  [
     ["", "Tous les jours"],
     ["1", "Lundi"],
     ["2", "Mardi"],
     ["3", "Mercredi"],
     ["4", "Jeudi"],
     ["5", "Vendredi"]
-  ];
-
-  days.forEach(([value, label]) => {
+  ].forEach(([value, label]) => {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = label;
@@ -698,19 +722,18 @@ function displayScheduleTable(container, schedules, options = {}) {
   reset.textContent = "Réinitialiser";
   reset.className = "schedule-reset-button";
 
-  filterBar.append(
-    search,
-    dayFilter,
-    dateFrom,
-    dateTo,
-    reset
-  );
+  const filterBar = document.createElement("div");
+  filterBar.className = "schedule-filter-bar";
+
+  filterBar.append(search, dayFilter, dateFrom, dateTo, reset);
 
   if (withFilters) {
     wrapper.appendChild(filterBar);
   }
 
-  // Tableau
+  const resultCount = document.createElement("p");
+  resultCount.className = "schedule-result-count";
+
   const tableContainer = document.createElement("div");
   tableContainer.className = "schedule-table-scroll";
 
@@ -728,6 +751,9 @@ function displayScheduleTable(container, schedules, options = {}) {
 
   const thead = document.createElement("thead");
   const headerRow = document.createElement("tr");
+
+  let sortColumn = "date_jour";
+  let sortDirection = 1;
 
   columns.forEach(column => {
     const th = document.createElement("th");
@@ -767,7 +793,7 @@ function displayScheduleTable(container, schedules, options = {}) {
       return getScheduleMinutes(schedule);
     }
 
-    return schedule[key];
+    return schedule[key] ?? "";
   }
 
   function renderRows() {
@@ -786,9 +812,9 @@ function displayScheduleTable(container, schedules, options = {}) {
         });
 
         const searchable =
-          ${schedule.date_jour} ${weekday}  +
-          ${schedule.heure_debut} ${schedule.heure_fin}  +
-          ${schedule.pause_minutes};
+          `${schedule.date_jour} ${weekday} ` +
+          `${schedule.heure_debut} ${schedule.heure_fin} ` +
+          `${schedule.pause_minutes}`;
 
         const matchesSearch =
           searchable.toLowerCase().includes(query);
@@ -828,12 +854,11 @@ function displayScheduleTable(container, schedules, options = {}) {
       const row = document.createElement("tr");
       const cell = createCell(
         "td",
-        "Aucun résultat pour ces filtres."
+        "Aucun résultat pour ces filtres.",
+        "schedule-empty-cell"
       );
 
       cell.colSpan = 6;
-      cell.className = "schedule-empty-cell";
-
       row.appendChild(cell);
       tbody.appendChild(row);
     }
@@ -858,9 +883,9 @@ function displayScheduleTable(container, schedules, options = {}) {
       const values = [
         dateLabel,
         dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1),
-        schedule.heure_debut.slice(0, 5),
-        schedule.heure_fin.slice(0, 5),
-        ${schedule.pause_minutes ?? 0} min,
+        String(schedule.heure_debut || "").slice(0, 5),
+        String(schedule.heure_fin || "").slice(0, 5),
+        `${schedule.pause_minutes ?? 0} min`,
         formatScheduleHours(duration)
       ];
 
@@ -883,12 +908,9 @@ function displayScheduleTable(container, schedules, options = {}) {
 
     if (withFilters) {
       resultCount.textContent =
-        ${results.length} résultat(s) sur ${schedules.length};
+        `${results.length} résultat(s) sur ${schedules.length}`;
     }
   }
-
-  const resultCount = document.createElement("p");
-  resultCount.className = "schedule-result-count";
 
   if (withFilters) {
     [search, dayFilter, dateFrom, dateTo].forEach(input => {
@@ -913,6 +935,12 @@ function displayScheduleTable(container, schedules, options = {}) {
 
   renderRows();
 }
+
+
+/* =====================================================
+   16. CHARGEMENT DU PLANNING PERSONNEL
+   TABLE : plannings_personnels
+===================================================== */
 
 async function loadMySchedules() {
   if (!currentUser) return;
@@ -942,13 +970,11 @@ async function loadMySchedules() {
 
     mySchedules = data || [];
 
-    // Tableau complet avec filtres
     displayScheduleTable(
       personalContainer,
       mySchedules
     );
 
-    // Aperçu des cinq prochaines journées
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -962,9 +988,7 @@ async function loadMySchedules() {
       { withFilters: false }
     );
 
-    // Calcul des heures prévues cette semaine
     const monday = new Date(today);
-
     const weekday = monday.getDay();
 
     monday.setDate(
@@ -992,10 +1016,7 @@ async function loadMySchedules() {
         formatScheduleHours(weeklyMinutes);
     }
 
-    console.log(
-      "PLANNING PERSONNEL CHARGÉ :",
-      mySchedules
-    );
+    console.log("PLANNING PERSONNEL :", mySchedules);
 
   } catch (error) {
     console.error("ERREUR PLANNING :", error);
@@ -1010,13 +1031,17 @@ async function loadMySchedules() {
       homeContainer.textContent =
         "Impossible de charger votre planning.";
     }
+
+    if ($("homePlannedHours")) {
+      $("homePlannedHours").textContent = "—";
+    }
   }
 }
 
 
 /* =====================================================
-   16. PLANNING COLLECTIF
-   CONSERVÉ SANS MODIFICATION FONCTIONNELLE
+   17. PLANNING COLLECTIF
+   À RACCORDER À LA TABLE ET AUX COLONNES RÉELLES
 ===================================================== */
 
 async function loadTeamSchedules() {
@@ -1024,13 +1049,20 @@ async function loadTeamSchedules() {
 
   if (!container) return;
 
-  container.textContent =
-    "Le planning collectif sera affiché après configuration de la table des plannings.";
+  container.replaceChildren();
+
+  const info = createCell(
+    "p",
+    "Le planning collectif nécessite une table de planning partagée et les autorisations de lecture correspondantes.",
+    "muted"
+  );
+
+  container.appendChild(info);
 }
 
 
 /* =====================================================
-   17. POINTEUSE - CONNEXION SUPABASE
+   18. POINTEUSE
    TABLE : pointages
 ===================================================== */
 
@@ -1086,29 +1118,128 @@ function getPunchLabel(type) {
   return labels[type] || type;
 }
 
-function updatePunchStatus(punches) {
-  const element = $("punchStatus");
+function calculateActualMinutes(punches) {
+  let total = 0;
+  let workStart = null;
 
-  if (!element) return;
+  punches.forEach(punch => {
+    const time = new Date(punch.pointe_at);
 
-  if (punches.length === 0) {
-    element.textContent =
-      "Aucun pointage enregistré aujourd'hui.";
-    return;
+    if (
+      punch.type_pointage === "arrivee" ||
+      punch.type_pointage === "fin_pause"
+    ) {
+      workStart = time;
+    }
+
+    if (
+      punch.type_pointage === "debut_pause" ||
+      punch.type_pointage === "depart"
+    ) {
+      if (workStart) {
+        total += Math.max(0, time - workStart) / 60000;
+        workStart = null;
+      }
+    }
+  });
+
+  if (workStart) {
+    total += Math.max(0, Date.now() - workStart) / 60000;
   }
 
-  const last = punches[punches.length - 1];
+  return Math.floor(total);
+}
 
-  const time = new Date(last.pointe_at)
-    .toLocaleTimeString("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit"
+function updatePunchButtons(punches) {
+  const last = punches.length
+    ? punches[punches.length - 1].type_pointage
+    : null;
+
+  if ($("clockInButton")) {
+    $("clockInButton").disabled = last !== null;
+  }
+
+  if ($("breakStartButton")) {
+    $("breakStartButton").disabled =
+      !["arrivee", "fin_pause"].includes(last);
+  }
+
+  if ($("breakEndButton")) {
+    $("breakEndButton").disabled =
+      last !== "debut_pause";
+  }
+
+  if ($("clockOutButton")) {
+    $("clockOutButton").disabled =
+      !["arrivee", "fin_pause"].includes(last);
+  }
+
+  if (last === "depart") {
+    $("breakStartButton").disabled = true;
+    $("breakEndButton").disabled = true;
+    $("clockOutButton").disabled = true;
+  }
+}
+
+function displayTodayPunches(punches) {
+  const container = $("todayPunchSummary");
+
+  if (!container) return;
+
+  container.replaceChildren();
+
+  if (!punches.length) {
+    container.appendChild(
+      createCell(
+        "p",
+        "Aucun pointage enregistré aujourd'hui.",
+        "muted"
+      )
+    );
+  } else {
+    punches.forEach(punch => {
+      const line = document.createElement("div");
+      line.className = "punch-line";
+
+      const label = createCell(
+        "span",
+        getPunchLabel(punch.type_pointage)
+      );
+
+      const time = new Date(punch.pointe_at)
+        .toLocaleTimeString("fr-FR", {
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+
+      const value = createCell("strong", time);
+
+      line.append(label, value);
+      container.appendChild(line);
     });
+  }
 
-  element.textContent =
-    "Dernier pointage : " +
-    getPunchLabel(last.type_pointage) +
-    " à " + time;
+  const total = calculateActualMinutes(punches);
+
+  const totalLine = document.createElement("div");
+  totalLine.className = "punch-line";
+
+  totalLine.append(
+    createCell("span", "Temps de travail calculé"),
+    createCell("strong", formatScheduleHours(total))
+  );
+
+  container.appendChild(totalLine);
+
+  if ($("homeActualHours")) {
+    $("homeActualHours").textContent =
+      formatScheduleHours(total);
+  }
+}
+
+function updatePunchStatus(punches) {
+  displayTodayPunches(punches);
+  updatePunchButtons(punches);
 }
 
 async function refreshPunchStatus() {
@@ -1117,8 +1248,9 @@ async function refreshPunchStatus() {
   try {
     const punches = await getTodayPunches();
     updatePunchStatus(punches);
+
   } catch (error) {
-    console.error(error);
+    console.error("ERREUR POINTAGES :", error);
 
     message(
       "punchMessage",
@@ -1136,8 +1268,7 @@ function isPunchActionAllowed(punches, action) {
     punches[punches.length - 1].type_pointage;
 
   if (last === "arrivee") {
-    return action === "debut_pause" ||
-      action === "depart";
+    return action === "debut_pause" || action === "depart";
   }
 
   if (last === "debut_pause") {
@@ -1145,8 +1276,7 @@ function isPunchActionAllowed(punches, action) {
   }
 
   if (last === "fin_pause") {
-    return action === "debut_pause" ||
-      action === "depart";
+    return action === "debut_pause" || action === "depart";
   }
 
   return false;
@@ -1173,25 +1303,12 @@ async function registerPunch(action, button) {
     const punches = await getTodayPunches();
 
     if (!isPunchActionAllowed(punches, action)) {
-      let explanation =
-        "Cette action n'est pas autorisée.";
+      message(
+        "punchMessage",
+        "Cette action n'est pas autorisée dans l'ordre actuel des pointages."
+      );
 
-      if (punches.length === 0) {
-        explanation =
-          "Vous devez d'abord pointer votre arrivée.";
-      } else if (
-        punches[punches.length - 1].type_pointage === "debut_pause"
-      ) {
-        explanation =
-          "Vous devez enregistrer votre reprise.";
-      } else if (
-        punches[punches.length - 1].type_pointage === "depart"
-      ) {
-        explanation =
-          "Votre départ est déjà enregistré.";
-      }
-
-      message("punchMessage", explanation);
+      updatePunchButtons(punches);
       return;
     }
 
@@ -1206,18 +1323,15 @@ async function registerPunch(action, button) {
 
     await refreshPunchStatus();
 
-    const time = new Date().toLocaleTimeString(
-      "fr-FR",
-      {
-        hour: "2-digit",
-        minute: "2-digit"
-      }
-    );
-
     message(
       "punchMessage",
       getPunchLabel(action) +
-      " enregistrée à " + time + ".",
+      " enregistrée à " +
+      new Date().toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit"
+      }) +
+      ".",
       "success"
     );
 
@@ -1229,8 +1343,14 @@ async function registerPunch(action, button) {
       "Impossible d'enregistrer : " + error.message
     );
 
+    await refreshPunchStatus();
+
   } finally {
-    if (button) button.disabled = false;
+    if (button) {
+      button.disabled = false;
+    }
+
+    await refreshPunchStatus();
   }
 }
 
@@ -1258,16 +1378,36 @@ function initializePunchButtons() {
 
 
 /* =====================================================
-   18. DEMANDES DE CONGÉS
+   19. DEMANDES DE CONGÉS
+   TABLE SUPABASE À CONFIGURER
 ===================================================== */
 
 function initializeLeaveForm() {
   $("leaveForm")?.addEventListener("submit", event => {
     event.preventDefault();
 
+    const start = $("leaveStart")?.value;
+    const end = $("leaveEnd")?.value;
+
+    if (!start || !end) {
+      message(
+        "leaveMessage",
+        "Veuillez renseigner les deux dates."
+      );
+      return;
+    }
+
+    if (end < start) {
+      message(
+        "leaveMessage",
+        "La date de fin doit être postérieure à la date de début."
+      );
+      return;
+    }
+
     message(
       "leaveMessage",
-      "Le formulaire est prêt. Il reste à connecter la table des demandes de congés dans Supabase.",
+      "Les dates sont valides, mais l'envoi nécessite encore la table Supabase des demandes de congés.",
       "info"
     );
   });
@@ -1275,16 +1415,33 @@ function initializeLeaveForm() {
 
 
 /* =====================================================
-   19. ÉCHANGES D'HORAIRES
+   20. ÉCHANGES D'HORAIRES
+   TABLE SUPABASE À CONFIGURER
 ===================================================== */
 
 function initializeExchangeForm() {
   $("exchangeForm")?.addEventListener("submit", event => {
     event.preventDefault();
 
+    if (!$("myShiftSelect")?.value) {
+      message(
+        "exchangeMessage",
+        "Veuillez sélectionner votre créneau."
+      );
+      return;
+    }
+
+    if (!$("colleagueShiftSelect")?.value) {
+      message(
+        "exchangeMessage",
+        "Veuillez sélectionner le créneau du collègue."
+      );
+      return;
+    }
+
     message(
       "exchangeMessage",
-      "Le formulaire est prêt. Il reste à connecter les tables des échanges et des plannings dans Supabase.",
+      "Les créneaux sont sélectionnés. L'envoi nécessite encore les tables Supabase des échanges.",
       "info"
     );
   });
@@ -1292,7 +1449,8 @@ function initializeExchangeForm() {
 
 
 /* =====================================================
-   20. COMPARAISON DES HEURES
+   21. COMPARAISON PRÉVU / RÉEL
+   À RACCORDER AUX POINTAGES ET AU PLANNING
 ===================================================== */
 
 function initializeComparison() {
@@ -1302,19 +1460,22 @@ function initializeComparison() {
       const container = $("comparisonRows");
 
       if (container) {
-        container.innerHTML = `
-          <tr>
-            <td colspan="7">
-              Les données seront disponibles après connexion
-              des tables de planning et de pointage.
-            </td>
-          </tr>
-        `;
+        container.replaceChildren();
+
+        const row = document.createElement("tr");
+        const cell = createCell(
+          "td",
+          "La comparaison détaillée nécessite le calcul des pointages sur chaque journée."
+        );
+
+        cell.colSpan = 7;
+        row.appendChild(cell);
+        container.appendChild(row);
       }
 
       if ($("comparisonTotal")) {
         $("comparisonTotal").textContent =
-          "Comparaison en attente de configuration.";
+          "Les heures pointées du jour sont calculées dans la rubrique Pointeuse.";
       }
     }
   );
@@ -1322,7 +1483,7 @@ function initializeComparison() {
 
 
 /* =====================================================
-   21. INITIALISATION GÉNÉRALE
+   22. INITIALISATION GÉNÉRALE
 ===================================================== */
 
 function initializeApp() {
@@ -1367,7 +1528,7 @@ function initializeApp() {
 
 
 /* =====================================================
-   22. DÉMARRAGE
+   23. DÉMARRAGE
 ===================================================== */
 
 if (document.readyState === "loading") {
@@ -1383,5 +1544,4 @@ if (document.readyState === "loading") {
 /* =====================================================
    FIN DU SCRIPT
 ===================================================== */
-
 
