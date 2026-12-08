@@ -5,110 +5,249 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#10243e">
+
   <title>SMART COLLABORATEUR</title>
+
   <link rel="stylesheet" href="style.css">
+
+  <!-- SUPABASE : À CHARGER AVANT SCRIPT.JS -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="script.js" defer></script>
 </head>
+
 <body>
 
-  <!-- CONNEXION -->
+  <!-- =========================================
+       CONNEXION
+  ========================================== -->
+
   <div id="loginPage" class="login-container">
     <div class="login-card">
+
       <div class="logo">SC</div>
+
       <h1>SMART COLLABORATEUR</h1>
       <p class="login-subtitle">LA MAISON BLEUE · SAINT-ANDRÉ</p>
+
       <h2>Bienvenue dans votre espace</h2>
 
       <form id="loginForm">
+
         <label for="email">Adresse e-mail</label>
-        <input type="email" id="email" autocomplete="username" required placeholder="Votre adresse e-mail">
+
+        <input
+          type="email"
+          id="email"
+          name="email"
+          autocomplete="username"
+          required
+          placeholder="Votre adresse e-mail"
+        >
 
         <label for="password">Mot de passe</label>
-        <input type="password" id="password" autocomplete="current-password" required placeholder="Votre mot de passe">
+
+        <input
+          type="password"
+          id="password"
+          name="password"
+          autocomplete="current-password"
+          required
+          placeholder="Votre mot de passe"
+        >
 
         <button type="submit">Se connecter</button>
+
       </form>
 
       <p id="loginMessage" class="message" aria-live="polite"></p>
 
       <div class="register">
         <p>Vous n'avez pas encore de compte ?</p>
-        <button type="button" class="secondary" id="showRegisterButton">Créer mon compte</button>
+
+        <button
+          type="button"
+          class="secondary"
+          id="showRegisterButton"
+        >
+          Créer mon compte
+        </button>
       </div>
+
     </div>
   </div>
 
-  <!-- CREATION DE COMPTE -->
+
+  <!-- =========================================
+       CREATION DE COMPTE
+  ========================================== -->
+
   <div id="registerPage" class="login-container hidden">
+
     <div class="login-card">
+
       <div class="logo">SC</div>
+
       <h2>Demande de création de compte</h2>
 
       <form id="registerForm">
+
         <label for="registerName">Nom et prénom</label>
-        <input id="registerName" type="text" autocomplete="name" required placeholder="Votre nom complet">
+
+        <input
+          id="registerName"
+          type="text"
+          autocomplete="name"
+          required
+          placeholder="Votre nom complet"
+        >
 
         <label for="registerEmail">Adresse e-mail</label>
-        <input id="registerEmail" type="email" autocomplete="email" required placeholder="Votre adresse e-mail">
+
+        <input
+          id="registerEmail"
+          type="email"
+          autocomplete="email"
+          required
+          placeholder="Votre adresse e-mail"
+        >
 
         <label for="registerPassword">Mot de passe</label>
-        <input id="registerPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="8 caractères minimum">
+
+        <input
+          id="registerPassword"
+          type="password"
+          minlength="8"
+          autocomplete="new-password"
+          required
+          placeholder="8 caractères minimum"
+        >
 
         <button type="submit">Envoyer ma demande</button>
+
       </form>
 
       <p id="registerMessage" class="message" aria-live="polite"></p>
-      <button class="secondary" type="button" id="backToLoginButton">Retour à la connexion</button>
+
+      <button
+        class="secondary"
+        type="button"
+        id="backToLoginButton"
+      >
+        Retour à la connexion
+      </button>
+
     </div>
   </div>
 
-  <!-- APPLICATION -->
+
+  <!-- =========================================
+       APPLICATION
+  ========================================== -->
+
   <div id="app" class="app-shell hidden">
 
     <aside class="sidebar">
-      <div class="brand">SMART<br>COLLABORATEUR<span></span></div>
+
+      <div class="brand">
+        SMART<br>
+        COLLABORATEUR<span></span>
+      </div>
 
       <p class="menu-title">ESPACE PERSONNEL</p>
 
-      <button class="nav-button active" data-section="home">⌂ <span>Accueil</span></button>
-      <button class="nav-button" data-section="planning">▦ <span>Planning & pointeuse</span></button>
-      <button class="nav-button" data-section="team">▤ <span>Planning collectif</span></button>
-      <button class="nav-button" data-section="leave">▣ <span>Mes congés</span></button>
-      <button class="nav-button" data-section="exchange">⇄ <span>Échange d'horaires</span></button>
-      <button class="nav-button" data-section="profile">◉ <span>Mon profil</span></button>
+      <button class="nav-button active" data-section="home">
+        ⌂ <span>Accueil</span>
+      </button>
+
+      <button class="nav-button" data-section="planning">
+        ▦ <span>Planning & pointeuse</span>
+      </button>
+
+      <button class="nav-button" data-section="team">
+        ▤ <span>Planning collectif</span>
+      </button>
+
+      <button class="nav-button" data-section="leave">
+        ▣ <span>Mes congés</span>
+      </button>
+
+      <button class="nav-button" data-section="exchange">
+        ⇄ <span>Échange d'horaires</span>
+      </button>
+
+      <button class="nav-button" data-section="profile">
+        ◉ <span>Mon profil</span>
+      </button>
 
       <div id="adminMenu" class="hidden">
+
         <p class="menu-title">ADMINISTRATION</p>
-        <button class="nav-button" data-section="admin">⚙ <span>Administration</span></button>
+
+        <button class="nav-button" data-section="admin">
+          ⚙ <span>Administration</span>
+        </button>
+
       </div>
 
-      <button id="logoutButton" class="logout">↪ <span>Déconnexion</span></button>
+      <button id="logoutButton" class="logout">
+        ↪ <span>Déconnexion</span>
+      </button>
+
     </aside>
+
 
     <main class="main-content">
 
+      <!-- EN-TÊTE -->
+
       <header class="topbar">
+
         <div>
-          <p class="eyebrow">LA MAISON BLEUE · SAINT-ANDRÉ</p>
+
+          <p class="eyebrow">
+            LA MAISON BLEUE · SAINT-ANDRÉ
+          </p>
+
           <h1 id="pageTitle">Mon espace professionnel</h1>
-          <p class="top-subtitle">L'organisation quotidienne de votre équipe</p>
+
+          <p class="top-subtitle">
+            L'organisation quotidienne de votre équipe
+          </p>
+
         </div>
+
         <div id="userDisplay" class="user-pill"></div>
+
       </header>
 
+
       <!-- ACCUEIL -->
+
       <section id="home" class="section">
+
         <div class="welcome-panel">
+
           <div>
-            <p class="eyebrow light">VOTRE ESPACE DE TRAVAIL</p>
+
+            <p class="eyebrow light">
+              VOTRE ESPACE DE TRAVAIL
+            </p>
+
             <h2>Bienvenue dans SMART COLLABORATEUR</h2>
-            <p>Retrouvez votre planning, vos horaires réels et vos demandes au même endroit.</p>
+
+            <p>
+              Retrouvez votre planning, vos horaires réels
+              et vos demandes au même endroit.
+            </p>
+
           </div>
+
           <div class="welcome-mark">SC</div>
+
         </div>
 
+
         <div class="stats-grid">
+
           <article class="stat-card">
             <span>Heures prévues cette semaine</span>
             <strong id="homePlannedHours">—</strong>
@@ -126,83 +265,174 @@
             <strong id="homeDifference">—</strong>
             <small>Réel moins prévu</small>
           </article>
+
         </div>
 
+
         <div class="content-card">
+
           <div class="section-heading">
+
             <div>
               <p class="eyebrow">À VENIR</p>
               <h2>Mon programme</h2>
             </div>
-            <button class="text-button" data-go="planning">Voir mon planning →</button>
+
+            <button class="text-button" data-go="planning">
+              Voir mon planning →
+            </button>
+
           </div>
+
           <div id="homeSchedule" class="schedule-list">
             <p class="muted">Chargement…</p>
           </div>
+
         </div>
+
       </section>
 
+
       <!-- PLANNING ET POINTEUSE -->
+
       <section id="planning" class="section hidden">
+
         <div class="section-intro">
+
           <p class="eyebrow">ORGANISATION ET SUIVI</p>
+
           <h2>Planning & pointeuse</h2>
-          <p>Le planning indique les horaires prévus. La pointeuse enregistre les horaires réellement effectués.</p>
+
+          <p>
+            Le planning indique les horaires prévus.
+            La pointeuse enregistre les horaires réellement effectués.
+          </p>
+
         </div>
+
 
         <div class="tabs">
-          <button class="tab-button active" data-tab="plannedPanel">Planning prévisionnel</button>
-          <button class="tab-button" data-tab="punchPanel">Pointeuse – Temps réel</button>
-          <button class="tab-button" data-tab="comparisonPanel">Comparaison & écarts</button>
+
+          <button class="tab-button active" data-tab="plannedPanel">
+            Planning prévisionnel
+          </button>
+
+          <button class="tab-button" data-tab="punchPanel">
+            Pointeuse – Temps réel
+          </button>
+
+          <button class="tab-button" data-tab="comparisonPanel">
+            Comparaison & écarts
+          </button>
+
         </div>
+
 
         <div id="plannedPanel" class="tab-panel">
+
           <div class="content-card">
+
             <h3>Mes horaires prévus</h3>
-            <p class="muted">Horaires saisis dans le planning par la direction.</p>
+
+            <p class="muted">
+              Horaires saisis dans le planning par la direction.
+            </p>
+
             <div id="mySchedule" class="schedule-list"></div>
+
           </div>
+
         </div>
 
-        <div id="punchPanel" class="tab-panel hidden">
-          <div class="punch-layout">
-            <div class="content-card punch-card">
-              <p class="eyebrow">POINTEUSE PERSONNELLE</p>
-              <h3 id="punchDateLabel">Ma journée</h3>
-              <p class="muted">Enregistrez chaque étape au moment où elle se produit.</p>
 
-              <div class="clock-display" id="liveClock">--:--:--</div>
+        <div id="punchPanel" class="tab-panel hidden">
+
+          <div class="punch-layout">
+
+            <div class="content-card punch-card">
+
+              <p class="eyebrow">POINTEUSE PERSONNELLE</p>
+
+              <h3 id="punchDateLabel">Ma journée</h3>
+
+              <p class="muted">
+                Enregistrez chaque étape au moment où elle se produit.
+              </p>
+
+              <div class="clock-display" id="liveClock">
+                --:--:--
+              </div>
 
               <div class="punch-actions">
-                <button id="clockInButton" class="action-button primary">Pointer mon arrivée</button>
-                <button id="breakStartButton" class="action-button" disabled>Début de pause</button>
-                <button id="breakEndButton" class="action-button" disabled>Reprise du travail</button>
-                <button id="clockOutButton" class="action-button danger" disabled>Pointer mon départ</button>
+
+                <button id="clockInButton" class="action-button primary">
+                  Pointer mon arrivée
+                </button>
+
+                <button id="breakStartButton" class="action-button" disabled>
+                  Début de pause
+                </button>
+
+                <button id="breakEndButton" class="action-button" disabled>
+                  Reprise du travail
+                </button>
+
+                <button id="clockOutButton" class="action-button danger" disabled>
+                  Pointer mon départ
+                </button>
+
               </div>
 
               <p id="punchMessage" class="message"></p>
+
             </div>
+
 
             <div class="content-card">
+
               <h3>Mes pointages du jour</h3>
+
               <div id="todayPunchSummary" class="punch-summary"></div>
-              <p class="note">En cas d'oubli ou d'erreur, contactez la direction pour demander une correction. Les pointages ne sont pas modifiables directement par le salarié.</p>
+
+              <p class="note">
+                En cas d'oubli ou d'erreur, contactez la direction
+                pour demander une correction. Les pointages ne sont
+                pas modifiables directement par le salarié.
+              </p>
+
             </div>
+
           </div>
+
         </div>
 
+
         <div id="comparisonPanel" class="tab-panel hidden">
+
           <div class="content-card">
+
             <div class="section-heading">
+
               <div>
                 <h3>Prévu / réellement effectué</h3>
-                <p class="muted">Comparaison calculée à partir du planning et des pointages enregistrés.</p>
+
+                <p class="muted">
+                  Comparaison calculée à partir du planning
+                  et des pointages enregistrés.
+                </p>
               </div>
-              <button id="refreshComparisonButton" class="secondary">Actualiser</button>
+
+              <button id="refreshComparisonButton" class="secondary">
+                Actualiser
+              </button>
+
             </div>
 
+
             <div class="table-wrap">
+
               <table>
+
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -214,147 +444,293 @@
                     <th>Résultat</th>
                   </tr>
                 </thead>
+
                 <tbody id="comparisonRows">
-                  <tr><td colspan="7">Chargement…</td></tr>
+                  <tr>
+                    <td colspan="7">Chargement…</td>
+                  </tr>
                 </tbody>
+
               </table>
+
             </div>
 
             <div class="comparison-total" id="comparisonTotal"></div>
+
           </div>
+
         </div>
+
       </section>
+
 
       <!-- PLANNING COLLECTIF -->
+
       <section id="team" class="section hidden">
+
         <div class="section-intro">
+
           <p class="eyebrow">VIE DE L'ÉQUIPE</p>
+
           <h2>Planning collectif</h2>
-          <p>Consultez les créneaux de l'équipe. Pour un échange, sélectionnez un créneau qui appartient à un collègue.</p>
+
+          <p>
+            Consultez les créneaux de l'équipe.
+            Pour un échange, sélectionnez un créneau qui appartient à un collègue.
+          </p>
+
         </div>
+
         <div id="teamSchedule" class="team-grid"></div>
+
       </section>
 
-      <!-- CONGES -->
+
+      <!-- CONGÉS -->
+
       <section id="leave" class="section hidden">
+
         <div class="section-intro">
+
           <p class="eyebrow">ABSENCES</p>
+
           <h2>Mes congés et absences</h2>
-          <p>Envoyez une demande et suivez son statut.</p>
+
+          <p>
+            Envoyez une demande et suivez son statut.
+          </p>
+
         </div>
 
+
         <form id="leaveForm" class="content-card form-card">
+
           <div class="form-grid">
+
             <div>
               <label for="leaveStart">Date de début</label>
               <input type="date" id="leaveStart" required>
             </div>
+
             <div>
               <label for="leaveEnd">Date de fin</label>
               <input type="date" id="leaveEnd" required>
             </div>
+
             <div>
               <label for="leaveType">Type de demande</label>
+
               <select id="leaveType">
                 <option value="Congés payés">Congés payés</option>
                 <option value="Repos">Repos</option>
                 <option value="Autre">Autre</option>
               </select>
             </div>
+
             <div class="full-width">
+
               <label for="leaveComment">Commentaire</label>
-              <textarea id="leaveComment" rows="3" placeholder="Précisions éventuelles…"></textarea>
+
+              <textarea
+                id="leaveComment"
+                rows="3"
+                placeholder="Précisions éventuelles…"
+              ></textarea>
+
             </div>
+
           </div>
-          <button type="submit" class="action-button primary">Envoyer à la direction</button>
+
+          <button type="submit" class="action-button primary">
+            Envoyer à la direction
+          </button>
+
           <p id="leaveMessage" class="message"></p>
+
         </form>
 
+
         <div class="content-card">
+
           <h3>Suivi de mes demandes</h3>
+
           <div id="leaveHistory" class="history-list"></div>
+
         </div>
+
       </section>
 
-      <!-- ECHANGE HORAIRES -->
+
+      <!-- ÉCHANGE HORAIRES -->
+
       <section id="exchange" class="section hidden">
+
         <div class="section-intro">
+
           <p class="eyebrow">ORGANISATION DE L'ÉQUIPE</p>
+
           <h2>Échanger un horaire</h2>
-          <p>Choisissez l'un de vos créneaux et un créneau déjà attribué à un collègue dans le planning collectif.</p>
+
+          <p>
+            Choisissez l'un de vos créneaux et un créneau
+            déjà attribué à un collègue dans le planning collectif.
+          </p>
+
         </div>
 
+
         <form id="exchangeForm" class="content-card form-card">
+
           <div class="form-grid">
+
             <div class="full-width">
-              <label for="myShiftSelect">Mon créneau à échanger</label>
+
+              <label for="myShiftSelect">
+                Mon créneau à échanger
+              </label>
+
               <select id="myShiftSelect" required>
                 <option value="">Chargement de mes créneaux…</option>
               </select>
+
             </div>
 
+
             <div class="full-width">
-              <label for="colleagueShiftSelect">Créneau du collègue souhaité</label>
+
+              <label for="colleagueShiftSelect">
+                Créneau du collègue souhaité
+              </label>
+
               <select id="colleagueShiftSelect" required>
-                <option value="">Sélectionnez un créneau du planning collectif</option>
+                <option value="">
+                  Sélectionnez un créneau du planning collectif
+                </option>
               </select>
+
             </div>
 
+
             <div class="full-width">
-              <label for="exchangeComment">Commentaire (facultatif)</label>
-              <textarea id="exchangeComment" rows="3" placeholder="Motif ou précision…"></textarea>
+
+              <label for="exchangeComment">
+                Commentaire (facultatif)
+              </label>
+
+              <textarea
+                id="exchangeComment"
+                rows="3"
+                placeholder="Motif ou précision…"
+              ></textarea>
+
             </div>
+
           </div>
+
 
           <div id="exchangePreview" class="exchange-preview hidden"></div>
 
-          <button type="submit" class="action-button primary">Envoyer la demande au collègue</button>
+          <button type="submit" class="action-button primary">
+            Envoyer la demande au collègue
+          </button>
+
           <p id="exchangeMessage" class="message"></p>
-          <p class="note">L'échange ne modifie aucun planning immédiatement. Le collègue doit d'abord accepter, puis la direction doit valider.</p>
+
+          <p class="note">
+            L'échange ne modifie aucun planning immédiatement.
+            Le collègue doit d'abord accepter, puis la direction doit valider.
+          </p>
+
         </form>
 
+
         <div class="content-card">
+
           <h3>Mes demandes d'échange</h3>
+
           <div id="exchangeHistory" class="history-list"></div>
+
         </div>
+
       </section>
 
+
       <!-- PROFIL -->
+
       <section id="profile" class="section hidden">
+
         <div class="section-intro">
+
           <p class="eyebrow">MES INFORMATIONS</p>
+
           <h2>Mon profil</h2>
+
         </div>
+
         <div class="content-card profile-card">
+
           <p id="profileName"></p>
           <p id="profileEmail"></p>
           <p id="profileRole"></p>
+
         </div>
+
       </section>
+
 
       <!-- ADMINISTRATION -->
+
       <section id="admin" class="section hidden">
+
         <div class="section-intro">
+
           <p class="eyebrow">ESPACE DIRECTION</p>
+
           <h2>Administration</h2>
-          <p>Gestion des accès et validation des échanges d'horaires.</p>
+
+          <p>
+            Gestion des accès et validation des échanges d'horaires.
+          </p>
+
         </div>
 
+
         <div class="content-card">
+
           <h3>Demandes de création de compte</h3>
+
           <div id="accessRequests" class="history-list"></div>
+
         </div>
 
+
         <div class="content-card">
+
           <h3>Échanges à valider</h3>
+
           <div id="adminExchangeRequests" class="history-list"></div>
+
         </div>
+
       </section>
 
-      <footer>SMART COLLABORATEUR · La Maison Bleue · Saint-André</footer>
+
+      <footer>
+        SMART COLLABORATEUR · La Maison Bleue · Saint-André
+      </footer>
 
     </main>
+
   </div>
+
+
+  <!-- =========================================
+       SCRIPT PRINCIPAL
+       Toujours après le HTML et après Supabase
+  ========================================== -->
+
+  <script src="script.js"></script>
 
 </body>
 </html>
+
