@@ -173,42 +173,63 @@ async function onLogin(event) {
 
   const email = $("email")?.value.trim().toLowerCase();
   const password = $("password")?.value;
+  const button = $("loginForm")?.querySelector('button[type="submit"]');
 
   if (!email || !password) {
-    message(
-      "loginMessage",
-      "Veuillez saisir votre adresse e-mail et votre mot de passe."
-    );
+    message("loginMessage", "Saisis ton adresse e-mail et ton mot de passe.");
     return;
   }
 
-  message("loginMessage", "Connexion en cours...", "info");
-
-  const button = $("loginForm")?.querySelector(
-    'button[type="submit"]'
-  );
-
   if (button) button.disabled = true;
 
+  message("loginMessage", "Connexion à Supabase en cours...", "info");
+
   try {
-    const { data, error } =
-      await supabaseClient.auth.signInWithPassword({
-        email,
-        password
-      });
+    console.log("1. Début de la connexion");
+
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email: email,
+      password: password
+    });
 
     if (error) throw error;
 
+    if (!data.user) {
+      throw new Error("Supabase n'a pas retourné de compte utilisateur.");
+    }
+
+    console.log("2. Connexion réussie :", data.user.id);
+
     currentUser = data.user;
 
-    await loadCurrentProfile();
+    // Affichage immédiat de l'application après authentification.
+    currentProfile = {
+      id: data.user.id,
+      email: data.user.email,
+      full_name:
+        data.user.user_metadata?.full_name ||
+        data.user.email,
+      role: "salarié",
+      status: "authentifié"
+    };
+
+    displayProfile();
+    showApplication();
+
+    message("loginMessage", "Connexion réussie !", "success");
+
+    // Chargement du profil et des données complémentaires.
+    // Une erreur de planning ou de pointages ne bloque plus l'accès.
+    loadCurrentProfile().catch(error => {
+      console.error("Erreur après connexion :", error);
+    });
 
   } catch (error) {
     console.error("ERREUR CONNEXION :", error);
 
     message(
       "loginMessage",
-      "Connexion impossible : " + error.message
+      "Échec de connexion : " + (error.message || "Erreur inconnue.")
     );
 
   } finally {
