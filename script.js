@@ -602,20 +602,37 @@ function updatePunchDate() {
    14. CALCUL DES HORAIRES
 ===================================================== */
 
+/* =====================================================
+   14. CALCUL DES HORAIRES
+   PAUSE FIXE : 60 MINUTES
+===================================================== */
+
+const PAUSE_MINUTES = 60;
+
 function getScheduleMinutes(schedule) {
   if (!schedule?.heure_debut || !schedule?.heure_fin) return 0;
 
-  const [startHour, startMinute] = schedule.heure_debut.split(":").map(Number);
-  const [endHour, endMinute] = schedule.heure_fin.split(":").map(Number);
+  const [startHour, startMinute] =
+    String(schedule.heure_debut).slice(0, 5).split(":").map(Number);
 
-  let total =
-    endHour * 60 + endMinute -
-    startHour * 60 - startMinute;
+  const [endHour, endMinute] =
+    String(schedule.heure_fin).slice(0, 5).split(":").map(Number);
+
+  const start = startHour * 60 + startMinute;
+  const end = endHour * 60 + endMinute;
+
+  let total = end - start;
 
   if (total < 0) total += 24 * 60;
 
-  return Math.max(0, total - Number(schedule.pause_minutes || 0));
+  // Retrait systématique d'une heure de pause
+  return Math.max(0, total - PAUSE_MINUTES);
 }
+
+
+/* =====================================================
+   15. AFFICHAGE DU PLANNING
+===================================================== */
 
 
 /* =====================================================
@@ -693,8 +710,8 @@ function displayScheduleTable(container, schedules, options = {}) {
     { key: "jour", label: "Jour" },
     { key: "heure_debut", label: "Début" },
     { key: "heure_fin", label: "Fin" },
-    { key: "pause_minutes", label: "Pause" },
-    { key: "duree", label: "Durée prévue" }
+    { key: "pause", label: "Pause" },
+    { key: "duree", label: "Temps de travail" }
   ];
 
   const thead = document.createElement("thead");
@@ -718,6 +735,7 @@ function displayScheduleTable(container, schedules, options = {}) {
         sortColumn = column.key;
         sortDirection = 1;
       }
+
       renderRows();
     });
 
@@ -732,8 +750,13 @@ function displayScheduleTable(container, schedules, options = {}) {
   table.appendChild(tbody);
 
   function getValue(schedule, key) {
-    if (key === "jour") return parseScheduleDate(schedule.date_jour).getDay();
+    if (key === "jour") {
+      return parseScheduleDate(schedule.date_jour).getDay();
+    }
+
+    if (key === "pause") return PAUSE_MINUTES;
     if (key === "duree") return getScheduleMinutes(schedule);
+
     return schedule[key] ?? "";
   }
 
@@ -747,15 +770,19 @@ function displayScheduleTable(container, schedules, options = {}) {
 
       results = results.filter(schedule => {
         const date = parseScheduleDate(schedule.date_jour);
-        const weekday = date.toLocaleDateString("fr-FR", { weekday: "long" });
+
+        const weekday = date.toLocaleDateString("fr-FR", {
+          weekday: "long"
+        });
 
         const searchable =
-          `${schedule.date_jour} ${weekday} ${schedule.heure_debut} ` +
-          `${schedule.heure_fin} ${schedule.pause_minutes}`;
+          `${schedule.date_jour} ${weekday} ` +
+          `${schedule.heure_debut} ${schedule.heure_fin} 60 1 h`;
 
         return (
           searchable.toLowerCase().includes(query) &&
-          (!dayFilter.value || date.getDay() === Number(dayFilter.value)) &&
+          (!dayFilter.value ||
+            date.getDay() === Number(dayFilter.value)) &&
           (!dateFrom.value || schedule.date_jour >= dateFrom.value) &&
           (!dateTo.value || schedule.date_jour <= dateTo.value)
         );
@@ -768,6 +795,7 @@ function displayScheduleTable(container, schedules, options = {}) {
 
       if (first < second) return -1 * sortDirection;
       if (first > second) return 1 * sortDirection;
+
       return 0;
     });
 
@@ -781,24 +809,29 @@ function displayScheduleTable(container, schedules, options = {}) {
 
     results.forEach(schedule => {
       const row = document.createElement("tr");
+
       const date = parseScheduleDate(schedule.date_jour);
 
-      const dateLabel = date.toLocaleDateString("fr-FR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric"
-      });
+      const dateLabel = Number.isNaN(date.getTime())
+        ? schedule.date_jour
+        : date.toLocaleDateString("fr-FR", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric"
+          });
 
-      const dayLabel = date.toLocaleDateString("fr-FR", {
-        weekday: "long"
-      });
+      const dayLabel = Number.isNaN(date.getTime())
+        ? ""
+        : date.toLocaleDateString("fr-FR", {
+            weekday: "long"
+          });
 
       const values = [
         dateLabel,
         dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1),
         String(schedule.heure_debut || "").slice(0, 5),
         String(schedule.heure_fin || "").slice(0, 5),
-        `${schedule.pause_minutes ?? 0} min`,
+        "1 h",
         formatScheduleHours(getScheduleMinutes(schedule))
       ];
 
@@ -807,6 +840,7 @@ function displayScheduleTable(container, schedules, options = {}) {
 
         if (index === 5) cell.className = "schedule-duration";
         if (index === 2 || index === 3) cell.className = "schedule-time";
+        if (index === 4) cell.className = "schedule-break";
 
         row.appendChild(cell);
       });
@@ -842,101 +876,6 @@ function displayScheduleTable(container, schedules, options = {}) {
   container.appendChild(wrapper);
 
   renderRows();
-}
-
-
-/* =====================================================
-   16. CHARGEMENT DU PLANNING PERSONNEL
-===================================================== */
-
-async function loadMySchedules() {
-  if (!currentUser || !supabaseClient) return;
-
-  const personalContainer = $("mySchedule");
-  const homeContainer = $("homeSchedule");
-
-  if (personalContainer) personalContainer.textContent = "Chargement de votre planning...";
-  if (homeContainer) homeContainer.textContent = "Chargement...";
-
-  try {
-    const { data, error } = await supabaseClient
-      .from("plannings_personnels")
-      .select("id, date_jour, heure_debut, heure_fin, pause_minutes")
-      .eq("user_id", currentUser.id)
-      .order("date_jour", { ascending: true });
-
-    if (error) throw error;
-
-    mySchedules = data || [];
-
-    displayScheduleTable(personalContainer, mySchedules);
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const upcoming = mySchedules.filter(schedule => {
-      return parseScheduleDate(schedule.date_jour) >= today;
-    });
-
-    displayScheduleTable(
-      homeContainer,
-      upcoming.slice(0, 5),
-      { withFilters: false }
-    );
-
-    const monday = new Date(today);
-    const weekday = monday.getDay();
-
-    monday.setDate(monday.getDate() - (weekday === 0 ? 6 : weekday - 1));
-
-    const nextMonday = new Date(monday);
-    nextMonday.setDate(nextMonday.getDate() + 7);
-
-    const weeklyMinutes = mySchedules
-      .filter(schedule => {
-        const date = parseScheduleDate(schedule.date_jour);
-        return date >= monday && date < nextMonday;
-      })
-      .reduce((total, schedule) => total + getScheduleMinutes(schedule), 0);
-
-    if ($("homePlannedHours")) {
-      $("homePlannedHours").textContent = formatScheduleHours(weeklyMinutes);
-    }
-
-  } catch (error) {
-    console.error("ERREUR PLANNING :", error);
-
-    if (personalContainer) {
-      personalContainer.textContent =
-        "Impossible de charger votre planning : " + error.message;
-    }
-
-    if (homeContainer) {
-      homeContainer.textContent = "Impossible de charger votre planning.";
-    }
-
-    if ($("homePlannedHours")) $("homePlannedHours").textContent = "—";
-  }
-}
-
-
-/* =====================================================
-   17. PLANNING COLLECTIF
-===================================================== */
-
-async function loadTeamSchedules() {
-  const container = $("teamSchedule");
-  if (!container) return;
-
-  container.replaceChildren();
-
-  container.appendChild(
-    createCell(
-      "p",
-      "Le planning collectif nécessite une table partagée et les autorisations de lecture correspondantes.",
-      "muted"
-    )
-  );
 }
 
 
