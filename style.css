@@ -1003,3 +1003,61 @@ footer {
   }
 }
 
+/* Tableau planning : alignement des colonnes */
+
+.schedule-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.schedule-excel-table {
+  width: 100%;
+  min-width: 720px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.schedule-excel-table th,
+.schedule-excel-table td {
+  box-sizing: border-box;
+  padding: 12px 10px;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.schedule-excel-table th:nth-child(1),
+.schedule-excel-table td:nth-child(1) {
+  width: 16%;
+}
+
+.schedule-excel-table th:nth-child(2),
+.schedule-excel-table td:nth-child(2) {
+  width: 16%;
+}
+
+.schedule-excel-table th:nth-child(3),
+.schedule-excel-table td:nth-child(3),
+.schedule-excel-table th:nth-child(4),
+.schedule-excel-table td:nth-child(4) {
+  width: 14%;
+}
+
+.schedule-excel-table th:nth-child(5),
+.schedule-excel-table td:nth-child(5) {
+  width: 12%;
+}
+
+.schedule-excel-table th:nth-child(6),
+.schedule-excel-table td:nth-child(6) {
+  width: 28%;
+}
+
+.schedule-break {
+  font-weight: 700;
+  color: #2457a6;
+}
+
+.schedule-duration {
+  font-weight: 700;
+}
