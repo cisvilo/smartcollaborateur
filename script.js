@@ -1,7 +1,7 @@
 
 /* =====================================================
    SMART COLLABORATEUR
-   SCRIPT PRINCIPAL CORRIGÉ
+   SCRIPT PRINCIPAL
    LA MAISON BLEUE - SAINT-ANDRÉ
 ===================================================== */
 
@@ -10,37 +10,20 @@
    1. CONFIGURATION SUPABASE
 ===================================================== */
 
-const SUPABASE_URL =
-  "https://xtqmwvmjzthtpkcakudl.supabase.co";
+const SUPABASE_URL = "https://xtqmwvmjzthtpkcakudl.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
 
-const SUPABASE_ANON_KEY =
-  "sb_publishable_sx20iwBdH4jGqBGjpgOSYQ_5J0-xBO9";
-
-if (!window.supabase) {
-  throw new Error("Supabase JS n'est pas chargé dans le HTML.");
-}
-
-const supabaseClient = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY
-);
-
-
-/* =====================================================
-   2. VARIABLES GLOBALES
-===================================================== */
+let supabaseClient = null;
 
 let currentUser = null;
 let currentProfile = null;
-
 let mySchedules = [];
 let teamSchedules = [];
-
 let liveClockTimer = null;
 
 
 /* =====================================================
-   3. OUTILS
+   2. OUTILS GÉNÉRAUX
 ===================================================== */
 
 function $(id) {
@@ -64,22 +47,17 @@ function message(id, text, type = "error") {
   }
 
   element.textContent = text;
-
-  element.classList.remove(
-    "message-success",
-    "message-error"
-  );
+  element.classList.remove("message-success", "message-error");
 
   if (type === "success") {
     element.classList.add("message-success");
-  } else if (type === "error") {
+    element.style.color = "#16803c";
+  } else if (type === "info") {
+    element.style.color = "#2457a6";
+  } else {
     element.classList.add("message-error");
+    element.style.color = "#c62828";
   }
-
-  element.style.color =
-    type === "success" ? "#16803c" :
-    type === "info" ? "#2457a6" :
-    "#c62828";
 }
 
 function notify(text) {
@@ -106,10 +84,7 @@ function formatTime(date = new Date()) {
 function parseScheduleDate(value) {
   if (!value) return new Date(NaN);
 
-  const [year, month, day] = value
-    .split("-")
-    .map(Number);
-
+  const [year, month, day] = String(value).slice(0, 10).split("-").map(Number);
   return new Date(year, month - 1, day);
 }
 
@@ -123,18 +98,33 @@ function formatScheduleHours(minutes) {
     : `${hours} h`;
 }
 
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    };
+function createCell(tag, value, className = "") {
+  const element = document.createElement(tag);
+  element.textContent = String(value ?? "");
 
-    return entities[character];
-  });
+  if (className) element.className = className;
+
+  return element;
+}
+
+
+/* =====================================================
+   3. INITIALISATION SUPABASE
+===================================================== */
+
+function initializeSupabase() {
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    throw new Error(
+      "La bibliothèque Supabase ne se charge pas. Vérifie le script CDN dans index.html."
+    );
+  }
+
+  supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+
+  console.log("Supabase initialisé.");
 }
 
 
@@ -165,7 +155,7 @@ function showApplication() {
 
 
 /* =====================================================
-   5. CONNEXION UTILISATEUR
+   5. CONNEXION
 ===================================================== */
 
 async function onLogin(event) {
@@ -175,6 +165,11 @@ async function onLogin(event) {
   const password = $("password")?.value;
   const button = $("loginForm")?.querySelector('button[type="submit"]');
 
+  if (!supabaseClient) {
+    message("loginMessage", "Connexion impossible : Supabase n'est pas initialisé.");
+    return;
+  }
+
   if (!email || !password) {
     message("loginMessage", "Saisis ton adresse e-mail et ton mot de passe.");
     return;
@@ -182,33 +177,30 @@ async function onLogin(event) {
 
   if (button) button.disabled = true;
 
-  message("loginMessage", "Connexion à Supabase en cours...", "info");
+  message("loginMessage", "Connexion en cours...", "info");
 
   try {
-    console.log("1. Début de la connexion");
-
     const { data, error } = await supabaseClient.auth.signInWithPassword({
-      email: email,
-      password: password
+      email,
+      password
     });
 
     if (error) throw error;
 
     if (!data.user) {
-      throw new Error("Supabase n'a pas retourné de compte utilisateur.");
+      throw new Error("Aucun utilisateur retourné par Supabase.");
     }
-
-    console.log("2. Connexion réussie :", data.user.id);
 
     currentUser = data.user;
 
-    // Affichage immédiat de l'application après authentification.
+    // Profil salarié par défaut : aucune table profiles obligatoire.
     currentProfile = {
       id: data.user.id,
       email: data.user.email,
       full_name:
         data.user.user_metadata?.full_name ||
-        data.user.email,
+        data.user.email ||
+        "Collaborateur",
       role: "salarié",
       status: "authentifié"
     };
@@ -216,20 +208,19 @@ async function onLogin(event) {
     displayProfile();
     showApplication();
 
-    message("loginMessage", "Connexion réussie !", "success");
+    message("loginMessage", "Connexion réussie.", "success");
+    $("loginForm")?.reset();
 
-    // Chargement du profil et des données complémentaires.
-    // Une erreur de planning ou de pointages ne bloque plus l'accès.
-    loadCurrentProfile().catch(error => {
-      console.error("Erreur après connexion :", error);
-    });
+    // Les données complémentaires sont chargées séparément.
+    // Elles ne doivent jamais empêcher l'ouverture de l'application.
+    loadCurrentProfile();
 
   } catch (error) {
     console.error("ERREUR CONNEXION :", error);
 
     message(
       "loginMessage",
-      "Échec de connexion : " + (error.message || "Erreur inconnue.")
+      "Connexion impossible : " + (error.message || "Erreur inconnue.")
     );
 
   } finally {
@@ -248,36 +239,31 @@ async function onRegister(event) {
   const name = $("registerName")?.value.trim();
   const email = $("registerEmail")?.value.trim().toLowerCase();
   const password = $("registerPassword")?.value;
+  const button = $("registerForm")?.querySelector('button[type="submit"]');
 
   if (!name || !email || !password) {
-    message(
-      "registerMessage",
-      "Veuillez remplir tous les champs."
-    );
+    message("registerMessage", "Veuillez remplir tous les champs.");
     return;
   }
 
   if (password.length < 8) {
-    message(
-      "registerMessage",
-      "Le mot de passe doit contenir au moins 8 caractères."
-    );
+    message("registerMessage", "Le mot de passe doit contenir au moins 8 caractères.");
     return;
   }
 
-  message("registerMessage", "Création du compte...", "info");
+  if (button) button.disabled = true;
+  message("registerMessage", "Création du compte en cours...", "info");
 
   try {
-    const { data, error } =
-      await supabaseClient.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: name
-          }
+    const { data, error } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: name
         }
-      });
+      }
+    });
 
     if (error) throw error;
 
@@ -286,119 +272,104 @@ async function onRegister(event) {
     message(
       "registerMessage",
       data.session
-        ? "Compte créé. Vous pouvez vous connecter."
-        : "Demande envoyée. Vérifiez votre boîte e-mail pour confirmer votre inscription.",
+        ? "Compte créé. Vous pouvez accéder à votre espace."
+        : "Demande envoyée. Consultez votre boîte e-mail pour confirmer votre inscription.",
       "success"
     );
 
   } catch (error) {
     console.error("ERREUR INSCRIPTION :", error);
+    message("registerMessage", "Création impossible : " + error.message);
 
-    message(
-      "registerMessage",
-      "Impossible de créer le compte : " + error.message
-    );
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
 
 /* =====================================================
-   7. CHARGEMENT DU PROFIL
-   TABLE FACULTATIVE : profiles
+   7. PROFIL UTILISATEUR
+   TABLE profiles FACULTATIVE
 ===================================================== */
 
 async function loadCurrentProfile() {
-  if (!currentUser) return;
+  if (!currentUser || !supabaseClient) return;
+
+  // On conserve le profil Auth par défaut.
+  // L'absence de la table profiles ne bloque pas l'accès.
+  const authProfile = {
+    id: currentUser.id,
+    email: currentUser.email,
+    full_name:
+      currentUser.user_metadata?.full_name ||
+      currentUser.email ||
+      "Collaborateur",
+    role: "salarié",
+    status: "authentifié"
+  };
+
+  currentProfile = authProfile;
+  displayProfile();
 
   try {
-    let profile = null;
-
     const { data, error } = await supabaseClient
       .from("profiles")
-      .select('id, nom_complet, "rôle", statut')
+      .select("id, nom_complet, rôle, statut")
       .eq("id", currentUser.id)
       .maybeSingle();
 
     if (error) {
-      // Si la table profiles n'existe pas encore,
-      // on utilise les informations de Supabase Auth.
-      console.warn(
-        "Table profiles indisponible :",
-        error.message
-      );
-    } else {
-      profile = data;
+      console.warn("Profil Supabase non disponible :", error.message);
+      return;
     }
 
-    if (profile) {
-      const status = String(profile.statut || "")
-        .trim()
-        .toLowerCase();
+    if (data) {
+      const status = String(data.statut || "").trim().toLowerCase();
 
+      // Si un statut est renseigné, on vérifie qu'il est autorisé.
       const acceptedStatuses = [
         "approved",
         "validé",
         "valide",
         "actif",
-        "active"
+        "active",
+        "authentifié"
       ];
 
-      if (!acceptedStatuses.includes(status)) {
+      if (status && !acceptedStatuses.includes(status)) {
         await supabaseClient.auth.signOut();
 
         currentUser = null;
         currentProfile = null;
 
         showLogin();
-
         message(
           "loginMessage",
           "Votre compte est en attente de validation par la direction."
         );
-
         return;
       }
 
       currentProfile = {
-        id: profile.id,
-        email: currentUser.email,
-        full_name:
-          profile.nom_complet ||
-          currentUser.user_metadata?.full_name ||
-          "Collaborateur",
-        role: profile.rôle || "salarié",
-        status: profile.statut
-      };
-
-    } else {
-      // Sans ligne de profil, accès salarié par défaut.
-      // Aucun droit administrateur n'est attribué automatiquement.
-      currentProfile = {
         id: currentUser.id,
         email: currentUser.email,
         full_name:
-          currentUser.user_metadata?.full_name ||
-          currentUser.email,
-        role: "salarié",
-        status: "authentifié"
+          data.nom_complet ||
+          authProfile.full_name,
+        role: data.rôle || "salarié",
+        status: data.statut || "authentifié"
       };
+
+      displayProfile();
     }
 
-    displayProfile();
-    showApplication();
-
-    await loadMySchedules();
-
-    await refreshPunchStatus();
-
   } catch (error) {
-    console.error("ERREUR PROFIL :", error);
-
-    message(
-      "loginMessage",
-      "Impossible de charger votre profil : " + error.message
-    );
+    console.warn("Chargement du profil ignoré :", error.message);
   }
+
+  // Ces chargements sont indépendants du profil.
+  await loadMySchedules();
+  await refreshPunchStatus();
 }
 
 
@@ -409,21 +380,18 @@ async function loadCurrentProfile() {
 function displayProfile() {
   if (!currentProfile) return;
 
-  const name =
-    currentProfile.full_name || "Collaborateur";
+  const name = currentProfile.full_name || "Collaborateur";
 
   if ($("profileName")) {
     $("profileName").textContent = "Nom : " + name;
   }
 
   if ($("profileEmail")) {
-    $("profileEmail").textContent =
-      "E-mail : " + currentProfile.email;
+    $("profileEmail").textContent = "E-mail : " + (currentProfile.email || "");
   }
 
   if ($("profileRole")) {
-    $("profileRole").textContent =
-      "Fonction : " + (currentProfile.role || "Salarié");
+    $("profileRole").textContent = "Fonction : " + (currentProfile.role || "Salarié");
   }
 
   if ($("userDisplay")) {
@@ -431,15 +399,10 @@ function displayProfile() {
   }
 
   const isAdmin =
-    String(currentProfile.role || "")
-      .trim()
-      .toLowerCase() === "admin";
+    String(currentProfile.role || "").trim().toLowerCase() === "admin";
 
-  if (isAdmin) {
-    show("adminMenu");
-  } else {
-    hide("adminMenu");
-  }
+  if (isAdmin) show("adminMenu");
+  else hide("adminMenu");
 }
 
 
@@ -448,9 +411,10 @@ function displayProfile() {
 ===================================================== */
 
 async function restoreSession() {
+  if (!supabaseClient) return;
+
   try {
-    const { data, error } =
-      await supabaseClient.auth.getSession();
+    const { data, error } = await supabaseClient.auth.getSession();
 
     if (error) throw error;
 
@@ -461,16 +425,26 @@ async function restoreSession() {
 
     currentUser = data.session.user;
 
+    currentProfile = {
+      id: currentUser.id,
+      email: currentUser.email,
+      full_name:
+        currentUser.user_metadata?.full_name ||
+        currentUser.email ||
+        "Collaborateur",
+      role: "salarié",
+      status: "authentifié"
+    };
+
+    displayProfile();
+    showApplication();
+
     await loadCurrentProfile();
 
   } catch (error) {
-    console.error("ERREUR SESSION :", error);
+    console.error("ERREUR RESTAURATION SESSION :", error);
     showLogin();
-
-    message(
-      "loginMessage",
-      "Impossible de restaurer votre session."
-    );
+    message("loginMessage", "Impossible de restaurer votre session : " + error.message);
   }
 }
 
@@ -481,14 +455,11 @@ async function restoreSession() {
 
 async function logout() {
   try {
-    const { error } =
-      await supabaseClient.auth.signOut();
-
+    const { error } = await supabaseClient.auth.signOut();
     if (error) throw error;
 
     currentUser = null;
     currentProfile = null;
-
     mySchedules = [];
     teamSchedules = [];
 
@@ -498,12 +469,12 @@ async function logout() {
     }
 
     $("loginForm")?.reset();
-
     showLogin();
+    message("loginMessage", "Vous êtes déconnecté.", "success");
 
   } catch (error) {
     console.error("ERREUR DÉCONNEXION :", error);
-    notify(error.message);
+    notify("Déconnexion impossible : " + error.message);
   }
 }
 
@@ -525,9 +496,7 @@ const sectionTitles = {
 function openSection(sectionId) {
   if (sectionId === "admin") {
     const isAdmin =
-      String(currentProfile?.role || "")
-        .trim()
-        .toLowerCase() === "admin";
+      String(currentProfile?.role || "").trim().toLowerCase() === "admin";
 
     if (!isAdmin) {
       notify("Accès réservé à la direction.");
@@ -539,19 +508,11 @@ function openSection(sectionId) {
     section.classList.add("hidden");
   });
 
-  const selectedSection = $(sectionId);
+  show(sectionId);
 
-  if (selectedSection) {
-    selectedSection.classList.remove("hidden");
-  }
-
-  document.querySelectorAll(".nav-button[data-section]")
-    .forEach(button => {
-      button.classList.toggle(
-        "active",
-        button.dataset.section === sectionId
-      );
-    });
+  document.querySelectorAll(".nav-button[data-section]").forEach(button => {
+    button.classList.toggle("active", button.dataset.section === sectionId);
+  });
 
   if ($("pageTitle")) {
     $("pageTitle").textContent =
@@ -569,47 +530,46 @@ function openSection(sectionId) {
 }
 
 function initializeNavigation() {
-  document.querySelectorAll("[data-section]")
-    .forEach(button => {
-      button.addEventListener("click", () => {
-        openSection(button.dataset.section);
-      });
+  document.querySelectorAll("[data-section]").forEach(button => {
+    button.addEventListener("click", () => {
+      openSection(button.dataset.section);
     });
+  });
 
-  document.querySelectorAll("[data-go]")
-    .forEach(button => {
-      button.addEventListener("click", () => {
-        openSection(button.dataset.go);
-      });
+  document.querySelectorAll("[data-go]").forEach(button => {
+    button.addEventListener("click", () => {
+      openSection(button.dataset.go);
     });
+  });
 }
 
 
 /* =====================================================
-   12. ONGLETS DU PLANNING
+   12. ONGLETS PLANNING
 ===================================================== */
 
 function initializeTabs() {
-  document.querySelectorAll("[data-tab]")
-    .forEach(button => {
-      button.addEventListener("click", () => {
-        const panelId = button.dataset.tab;
+  document.querySelectorAll("[data-tab]").forEach(button => {
+    button.addEventListener("click", () => {
+      const panelId = button.dataset.tab;
 
-        document.querySelectorAll(".tab-panel")
-          .forEach(panel => panel.classList.add("hidden"));
-
-        document.querySelectorAll(".tab-button")
-          .forEach(tab => tab.classList.remove("active"));
-
-        show(panelId);
-        button.classList.add("active");
-
-        if (panelId === "punchPanel") {
-          updatePunchDate();
-          refreshPunchStatus();
-        }
+      document.querySelectorAll(".tab-panel").forEach(panel => {
+        panel.classList.add("hidden");
       });
+
+      document.querySelectorAll(".tab-button").forEach(tab => {
+        tab.classList.remove("active");
+      });
+
+      show(panelId);
+      button.classList.add("active");
+
+      if (panelId === "punchPanel") {
+        updatePunchDate();
+        refreshPunchStatus();
+      }
     });
+  });
 }
 
 
@@ -626,17 +586,14 @@ function updateClock() {
 function startLiveClock() {
   updateClock();
 
-  if (liveClockTimer) {
-    clearInterval(liveClockTimer);
-  }
+  if (liveClockTimer) clearInterval(liveClockTimer);
 
   liveClockTimer = setInterval(updateClock, 1000);
 }
 
 function updatePunchDate() {
   if ($("punchDateLabel")) {
-    $("punchDateLabel").textContent =
-      formatDate(new Date());
+    $("punchDateLabel").textContent = formatDate(new Date());
   }
 }
 
@@ -646,15 +603,10 @@ function updatePunchDate() {
 ===================================================== */
 
 function getScheduleMinutes(schedule) {
-  if (!schedule?.heure_debut || !schedule?.heure_fin) {
-    return 0;
-  }
+  if (!schedule?.heure_debut || !schedule?.heure_fin) return 0;
 
-  const [startHour, startMinute] =
-    schedule.heure_debut.split(":").map(Number);
-
-  const [endHour, endMinute] =
-    schedule.heure_fin.split(":").map(Number);
+  const [startHour, startMinute] = schedule.heure_debut.split(":").map(Number);
+  const [endHour, endMinute] = schedule.heure_fin.split(":").map(Number);
 
   let total =
     endHour * 60 + endMinute -
@@ -662,43 +614,23 @@ function getScheduleMinutes(schedule) {
 
   if (total < 0) total += 24 * 60;
 
-  return Math.max(
-    0,
-    total - Number(schedule.pause_minutes || 0)
-  );
+  return Math.max(0, total - Number(schedule.pause_minutes || 0));
 }
 
 
 /* =====================================================
-   15. TABLEAU DU PLANNING PERSONNEL
+   15. AFFICHAGE DU PLANNING
 ===================================================== */
-
-function createCell(tag, value, className = "") {
-  const element = document.createElement(tag);
-
-  element.textContent = value;
-
-  if (className) {
-    element.className = className;
-  }
-
-  return element;
-}
 
 function displayScheduleTable(container, schedules, options = {}) {
   if (!container) return;
 
   const withFilters = options.withFilters !== false;
-
   container.replaceChildren();
 
-  if (!schedules.length) {
+  if (!schedules || schedules.length === 0) {
     container.appendChild(
-      createCell(
-        "p",
-        "Aucun horaire prévisionnel enregistré.",
-        "muted"
-      )
+      createCell("p", "Aucun horaire prévisionnel enregistré.", "muted")
     );
     return;
   }
@@ -731,12 +663,10 @@ function displayScheduleTable(container, schedules, options = {}) {
   const dateFrom = document.createElement("input");
   dateFrom.type = "date";
   dateFrom.className = "schedule-filter-input";
-  dateFrom.title = "À partir du";
 
   const dateTo = document.createElement("input");
   dateTo.type = "date";
   dateTo.className = "schedule-filter-input";
-  dateTo.title = "Jusqu'au";
 
   const reset = document.createElement("button");
   reset.type = "button";
@@ -745,12 +675,9 @@ function displayScheduleTable(container, schedules, options = {}) {
 
   const filterBar = document.createElement("div");
   filterBar.className = "schedule-filter-bar";
-
   filterBar.append(search, dayFilter, dateFrom, dateTo, reset);
 
-  if (withFilters) {
-    wrapper.appendChild(filterBar);
-  }
+  if (withFilters) wrapper.appendChild(filterBar);
 
   const resultCount = document.createElement("p");
   resultCount.className = "schedule-result-count";
@@ -778,24 +705,23 @@ function displayScheduleTable(container, schedules, options = {}) {
 
   columns.forEach(column => {
     const th = document.createElement("th");
-    const button = document.createElement("button");
+    const sortButton = document.createElement("button");
 
-    button.type = "button";
-    button.className = "schedule-sort-button";
-    button.textContent = column.label + " ↕";
+    sortButton.type = "button";
+    sortButton.className = "schedule-sort-button";
+    sortButton.textContent = column.label + " ↕";
 
-    button.addEventListener("click", () => {
+    sortButton.addEventListener("click", () => {
       if (sortColumn === column.key) {
         sortDirection *= -1;
       } else {
         sortColumn = column.key;
         sortDirection = 1;
       }
-
       renderRows();
     });
 
-    th.appendChild(button);
+    th.appendChild(sortButton);
     headerRow.appendChild(th);
   });
 
@@ -806,14 +732,8 @@ function displayScheduleTable(container, schedules, options = {}) {
   table.appendChild(tbody);
 
   function getValue(schedule, key) {
-    if (key === "jour") {
-      return parseScheduleDate(schedule.date_jour).getDay();
-    }
-
-    if (key === "duree") {
-      return getScheduleMinutes(schedule);
-    }
-
+    if (key === "jour") return parseScheduleDate(schedule.date_jour).getDay();
+    if (key === "duree") return getScheduleMinutes(schedule);
     return schedule[key] ?? "";
   }
 
@@ -827,36 +747,17 @@ function displayScheduleTable(container, schedules, options = {}) {
 
       results = results.filter(schedule => {
         const date = parseScheduleDate(schedule.date_jour);
-
-        const weekday = date.toLocaleDateString("fr-FR", {
-          weekday: "long"
-        });
+        const weekday = date.toLocaleDateString("fr-FR", { weekday: "long" });
 
         const searchable =
-          `${schedule.date_jour} ${weekday} ` +
-          `${schedule.heure_debut} ${schedule.heure_fin} ` +
-          `${schedule.pause_minutes}`;
-
-        const matchesSearch =
-          searchable.toLowerCase().includes(query);
-
-        const matchesDay =
-          !dayFilter.value ||
-          date.getDay() === Number(dayFilter.value);
-
-        const matchesFrom =
-          !dateFrom.value ||
-          schedule.date_jour >= dateFrom.value;
-
-        const matchesTo =
-          !dateTo.value ||
-          schedule.date_jour <= dateTo.value;
+          `${schedule.date_jour} ${weekday} ${schedule.heure_debut} ` +
+          `${schedule.heure_fin} ${schedule.pause_minutes}`;
 
         return (
-          matchesSearch &&
-          matchesDay &&
-          matchesFrom &&
-          matchesTo
+          searchable.toLowerCase().includes(query) &&
+          (!dayFilter.value || date.getDay() === Number(dayFilter.value)) &&
+          (!dateFrom.value || schedule.date_jour >= dateFrom.value) &&
+          (!dateTo.value || schedule.date_jour <= dateTo.value)
         );
       });
     }
@@ -867,18 +768,12 @@ function displayScheduleTable(container, schedules, options = {}) {
 
       if (first < second) return -1 * sortDirection;
       if (first > second) return 1 * sortDirection;
-
       return 0;
     });
 
-    if (!results.length) {
+    if (results.length === 0) {
       const row = document.createElement("tr");
-      const cell = createCell(
-        "td",
-        "Aucun résultat pour ces filtres.",
-        "schedule-empty-cell"
-      );
-
+      const cell = createCell("td", "Aucun résultat pour ces filtres.");
       cell.colSpan = 6;
       row.appendChild(cell);
       tbody.appendChild(row);
@@ -886,7 +781,6 @@ function displayScheduleTable(container, schedules, options = {}) {
 
     results.forEach(schedule => {
       const row = document.createElement("tr");
-
       const date = parseScheduleDate(schedule.date_jour);
 
       const dateLabel = date.toLocaleDateString("fr-FR", {
@@ -899,27 +793,20 @@ function displayScheduleTable(container, schedules, options = {}) {
         weekday: "long"
       });
 
-      const duration = getScheduleMinutes(schedule);
-
       const values = [
         dateLabel,
         dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1),
         String(schedule.heure_debut || "").slice(0, 5),
         String(schedule.heure_fin || "").slice(0, 5),
         `${schedule.pause_minutes ?? 0} min`,
-        formatScheduleHours(duration)
+        formatScheduleHours(getScheduleMinutes(schedule))
       ];
 
       values.forEach((value, index) => {
         const cell = createCell("td", value);
 
-        if (index === 5) {
-          cell.className = "schedule-duration";
-        }
-
-        if (index === 2 || index === 3) {
-          cell.className = "schedule-time";
-        }
+        if (index === 5) cell.className = "schedule-duration";
+        if (index === 2 || index === 3) cell.className = "schedule-time";
 
         row.appendChild(cell);
       });
@@ -960,30 +847,21 @@ function displayScheduleTable(container, schedules, options = {}) {
 
 /* =====================================================
    16. CHARGEMENT DU PLANNING PERSONNEL
-   TABLE : plannings_personnels
 ===================================================== */
 
 async function loadMySchedules() {
-  if (!currentUser) return;
+  if (!currentUser || !supabaseClient) return;
 
   const personalContainer = $("mySchedule");
   const homeContainer = $("homeSchedule");
 
-  if (personalContainer) {
-    personalContainer.textContent =
-      "Chargement de votre planning...";
-  }
-
-  if (homeContainer) {
-    homeContainer.textContent = "Chargement...";
-  }
+  if (personalContainer) personalContainer.textContent = "Chargement de votre planning...";
+  if (homeContainer) homeContainer.textContent = "Chargement...";
 
   try {
     const { data, error } = await supabaseClient
       .from("plannings_personnels")
-      .select(
-        "id, date_jour, heure_debut, heure_fin, pause_minutes"
-      )
+      .select("id, date_jour, heure_debut, heure_fin, pause_minutes")
       .eq("user_id", currentUser.id)
       .order("date_jour", { ascending: true });
 
@@ -991,10 +869,7 @@ async function loadMySchedules() {
 
     mySchedules = data || [];
 
-    displayScheduleTable(
-      personalContainer,
-      mySchedules
-    );
+    displayScheduleTable(personalContainer, mySchedules);
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -1012,10 +887,7 @@ async function loadMySchedules() {
     const monday = new Date(today);
     const weekday = monday.getDay();
 
-    monday.setDate(
-      monday.getDate() -
-      (weekday === 0 ? 6 : weekday - 1)
-    );
+    monday.setDate(monday.getDate() - (weekday === 0 ? 6 : weekday - 1));
 
     const nextMonday = new Date(monday);
     nextMonday.setDate(nextMonday.getDate() + 7);
@@ -1023,84 +895,60 @@ async function loadMySchedules() {
     const weeklyMinutes = mySchedules
       .filter(schedule => {
         const date = parseScheduleDate(schedule.date_jour);
-
         return date >= monday && date < nextMonday;
       })
-      .reduce(
-        (total, schedule) =>
-          total + getScheduleMinutes(schedule),
-        0
-      );
+      .reduce((total, schedule) => total + getScheduleMinutes(schedule), 0);
 
     if ($("homePlannedHours")) {
-      $("homePlannedHours").textContent =
-        formatScheduleHours(weeklyMinutes);
+      $("homePlannedHours").textContent = formatScheduleHours(weeklyMinutes);
     }
-
-    console.log("PLANNING PERSONNEL :", mySchedules);
 
   } catch (error) {
     console.error("ERREUR PLANNING :", error);
 
     if (personalContainer) {
       personalContainer.textContent =
-        "Impossible de charger votre planning : " +
-        error.message;
+        "Impossible de charger votre planning : " + error.message;
     }
 
     if (homeContainer) {
-      homeContainer.textContent =
-        "Impossible de charger votre planning.";
+      homeContainer.textContent = "Impossible de charger votre planning.";
     }
 
-    if ($("homePlannedHours")) {
-      $("homePlannedHours").textContent = "—";
-    }
+    if ($("homePlannedHours")) $("homePlannedHours").textContent = "—";
   }
 }
 
 
 /* =====================================================
    17. PLANNING COLLECTIF
-   À RACCORDER À LA TABLE ET AUX COLONNES RÉELLES
 ===================================================== */
 
 async function loadTeamSchedules() {
   const container = $("teamSchedule");
-
   if (!container) return;
 
   container.replaceChildren();
 
-  const info = createCell(
-    "p",
-    "Le planning collectif nécessite une table de planning partagée et les autorisations de lecture correspondantes.",
-    "muted"
+  container.appendChild(
+    createCell(
+      "p",
+      "Le planning collectif nécessite une table partagée et les autorisations de lecture correspondantes.",
+      "muted"
+    )
   );
-
-  container.appendChild(info);
 }
 
 
 /* =====================================================
    18. POINTEUSE
-   TABLE : pointages
 ===================================================== */
 
 function getTodayPunchRange() {
   const now = new Date();
 
-  const start = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate()
-  );
-
-  const end = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + 1
-  );
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
 
   return {
     start: start.toISOString(),
@@ -1109,9 +957,7 @@ function getTodayPunchRange() {
 }
 
 async function getTodayPunches() {
-  if (!currentUser) {
-    throw new Error("Vous devez être connecté.");
-  }
+  if (!currentUser) throw new Error("Vous devez être connecté.");
 
   const { start, end } = getTodayPunchRange();
 
@@ -1146,17 +992,13 @@ function calculateActualMinutes(punches) {
   punches.forEach(punch => {
     const time = new Date(punch.pointe_at);
 
-    if (
-      punch.type_pointage === "arrivee" ||
-      punch.type_pointage === "fin_pause"
-    ) {
+    if (punch.type_pointage === "arrivee" ||
+        punch.type_pointage === "fin_pause") {
       workStart = time;
     }
 
-    if (
-      punch.type_pointage === "debut_pause" ||
-      punch.type_pointage === "depart"
-    ) {
+    if (punch.type_pointage === "debut_pause" ||
+        punch.type_pointage === "depart") {
       if (workStart) {
         total += Math.max(0, time - workStart) / 60000;
         workStart = null;
@@ -1176,9 +1018,7 @@ function updatePunchButtons(punches) {
     ? punches[punches.length - 1].type_pointage
     : null;
 
-  if ($("clockInButton")) {
-    $("clockInButton").disabled = last !== null;
-  }
+  if ($("clockInButton")) $("clockInButton").disabled = last !== null;
 
   if ($("breakStartButton")) {
     $("breakStartButton").disabled =
@@ -1186,8 +1026,7 @@ function updatePunchButtons(punches) {
   }
 
   if ($("breakEndButton")) {
-    $("breakEndButton").disabled =
-      last !== "debut_pause";
+    $("breakEndButton").disabled = last !== "debut_pause";
   }
 
   if ($("clockOutButton")) {
@@ -1196,52 +1035,39 @@ function updatePunchButtons(punches) {
   }
 
   if (last === "depart") {
-    $("breakStartButton").disabled = true;
-    $("breakEndButton").disabled = true;
-    $("clockOutButton").disabled = true;
+    if ($("breakStartButton")) $("breakStartButton").disabled = true;
+    if ($("breakEndButton")) $("breakEndButton").disabled = true;
+    if ($("clockOutButton")) $("clockOutButton").disabled = true;
   }
 }
 
 function displayTodayPunches(punches) {
   const container = $("todayPunchSummary");
-
   if (!container) return;
 
   container.replaceChildren();
 
   if (!punches.length) {
     container.appendChild(
-      createCell(
-        "p",
-        "Aucun pointage enregistré aujourd'hui.",
-        "muted"
-      )
+      createCell("p", "Aucun pointage enregistré aujourd'hui.", "muted")
     );
   } else {
     punches.forEach(punch => {
       const line = document.createElement("div");
       line.className = "punch-line";
 
-      const label = createCell(
-        "span",
-        getPunchLabel(punch.type_pointage)
-      );
+      const label = createCell("span", getPunchLabel(punch.type_pointage));
+      const time = new Date(punch.pointe_at).toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
 
-      const time = new Date(punch.pointe_at)
-        .toLocaleTimeString("fr-FR", {
-          hour: "2-digit",
-          minute: "2-digit"
-        });
-
-      const value = createCell("strong", time);
-
-      line.append(label, value);
+      line.append(label, createCell("strong", time));
       container.appendChild(line);
     });
   }
 
   const total = calculateActualMinutes(punches);
-
   const totalLine = document.createElement("div");
   totalLine.className = "punch-line";
 
@@ -1253,8 +1079,7 @@ function displayTodayPunches(punches) {
   container.appendChild(totalLine);
 
   if ($("homeActualHours")) {
-    $("homeActualHours").textContent =
-      formatScheduleHours(total);
+    $("homeActualHours").textContent = formatScheduleHours(total);
   }
 }
 
@@ -1269,32 +1094,22 @@ async function refreshPunchStatus() {
   try {
     const punches = await getTodayPunches();
     updatePunchStatus(punches);
-
   } catch (error) {
     console.error("ERREUR POINTAGES :", error);
-
-    message(
-      "punchMessage",
-      "Erreur de chargement : " + error.message
-    );
+    message("punchMessage", "Erreur de chargement des pointages : " + error.message);
   }
 }
 
 function isPunchActionAllowed(punches, action) {
-  if (punches.length === 0) {
-    return action === "arrivee";
-  }
+  if (punches.length === 0) return action === "arrivee";
 
-  const last =
-    punches[punches.length - 1].type_pointage;
+  const last = punches[punches.length - 1].type_pointage;
 
   if (last === "arrivee") {
     return action === "debut_pause" || action === "depart";
   }
 
-  if (last === "debut_pause") {
-    return action === "fin_pause";
-  }
+  if (last === "debut_pause") return action === "fin_pause";
 
   if (last === "fin_pause") {
     return action === "debut_pause" || action === "depart";
@@ -1305,30 +1120,18 @@ function isPunchActionAllowed(punches, action) {
 
 async function registerPunch(action, button) {
   if (!currentUser) {
-    message(
-      "punchMessage",
-      "Vous devez être connecté pour pointer."
-    );
+    message("punchMessage", "Vous devez être connecté pour pointer.");
     return;
   }
 
   if (button) button.disabled = true;
-
-  message(
-    "punchMessage",
-    "Enregistrement en cours...",
-    "info"
-  );
+  message("punchMessage", "Enregistrement en cours...", "info");
 
   try {
     const punches = await getTodayPunches();
 
     if (!isPunchActionAllowed(punches, action)) {
-      message(
-        "punchMessage",
-        "Cette action n'est pas autorisée dans l'ordre actuel des pointages."
-      );
-
+      message("punchMessage", "Cette action n'est pas autorisée dans l'ordre actuel.");
       updatePunchButtons(punches);
       return;
     }
@@ -1346,61 +1149,44 @@ async function registerPunch(action, button) {
 
     message(
       "punchMessage",
-      getPunchLabel(action) +
-      " enregistrée à " +
+      getPunchLabel(action) + " enregistrée à " +
       new Date().toLocaleTimeString("fr-FR", {
         hour: "2-digit",
         minute: "2-digit"
-      }) +
-      ".",
+      }) + ".",
       "success"
     );
 
   } catch (error) {
     console.error("ERREUR POINTEUSE :", error);
-
-    message(
-      "punchMessage",
-      "Impossible d'enregistrer : " + error.message
-    );
-
-    await refreshPunchStatus();
+    message("punchMessage", "Impossible d'enregistrer : " + error.message);
 
   } finally {
-    if (button) {
-      button.disabled = false;
-    }
-
     await refreshPunchStatus();
   }
 }
 
 function initializePunchButtons() {
-  $("clockInButton")?.addEventListener(
-    "click",
-    event => registerPunch("arrivee", event.currentTarget)
-  );
+  $("clockInButton")?.addEventListener("click", event => {
+    registerPunch("arrivee", event.currentTarget);
+  });
 
-  $("breakStartButton")?.addEventListener(
-    "click",
-    event => registerPunch("debut_pause", event.currentTarget)
-  );
+  $("breakStartButton")?.addEventListener("click", event => {
+    registerPunch("debut_pause", event.currentTarget);
+  });
 
-  $("breakEndButton")?.addEventListener(
-    "click",
-    event => registerPunch("fin_pause", event.currentTarget)
-  );
+  $("breakEndButton")?.addEventListener("click", event => {
+    registerPunch("fin_pause", event.currentTarget);
+  });
 
-  $("clockOutButton")?.addEventListener(
-    "click",
-    event => registerPunch("depart", event.currentTarget)
-  );
+  $("clockOutButton")?.addEventListener("click", event => {
+    registerPunch("depart", event.currentTarget);
+  });
 }
 
 
 /* =====================================================
    19. DEMANDES DE CONGÉS
-   TABLE SUPABASE À CONFIGURER
 ===================================================== */
 
 function initializeLeaveForm() {
@@ -1411,24 +1197,18 @@ function initializeLeaveForm() {
     const end = $("leaveEnd")?.value;
 
     if (!start || !end) {
-      message(
-        "leaveMessage",
-        "Veuillez renseigner les deux dates."
-      );
+      message("leaveMessage", "Veuillez renseigner les deux dates.");
       return;
     }
 
     if (end < start) {
-      message(
-        "leaveMessage",
-        "La date de fin doit être postérieure à la date de début."
-      );
+      message("leaveMessage", "La date de fin doit être postérieure à la date de début.");
       return;
     }
 
     message(
       "leaveMessage",
-      "Les dates sont valides, mais l'envoi nécessite encore la table Supabase des demandes de congés.",
+      "Les dates sont valides. L'envoi nécessite encore la table Supabase des demandes de congés.",
       "info"
     );
   });
@@ -1437,7 +1217,6 @@ function initializeLeaveForm() {
 
 /* =====================================================
    20. ÉCHANGES D'HORAIRES
-   TABLE SUPABASE À CONFIGURER
 ===================================================== */
 
 function initializeExchangeForm() {
@@ -1445,18 +1224,12 @@ function initializeExchangeForm() {
     event.preventDefault();
 
     if (!$("myShiftSelect")?.value) {
-      message(
-        "exchangeMessage",
-        "Veuillez sélectionner votre créneau."
-      );
+      message("exchangeMessage", "Veuillez sélectionner votre créneau.");
       return;
     }
 
     if (!$("colleagueShiftSelect")?.value) {
-      message(
-        "exchangeMessage",
-        "Veuillez sélectionner le créneau du collègue."
-      );
+      message("exchangeMessage", "Veuillez sélectionner le créneau du collègue.");
       return;
     }
 
@@ -1471,70 +1244,60 @@ function initializeExchangeForm() {
 
 /* =====================================================
    21. COMPARAISON PRÉVU / RÉEL
-   À RACCORDER AUX POINTAGES ET AU PLANNING
 ===================================================== */
 
 function initializeComparison() {
-  $("refreshComparisonButton")?.addEventListener(
-    "click",
-    () => {
-      const container = $("comparisonRows");
+  $("refreshComparisonButton")?.addEventListener("click", () => {
+    const container = $("comparisonRows");
 
-      if (container) {
-        container.replaceChildren();
+    if (container) {
+      container.replaceChildren();
 
-        const row = document.createElement("tr");
-        const cell = createCell(
-          "td",
-          "La comparaison détaillée nécessite le calcul des pointages sur chaque journée."
-        );
+      const row = document.createElement("tr");
+      const cell = createCell(
+        "td",
+        "La comparaison détaillée nécessite le calcul des pointages sur chaque journée."
+      );
 
-        cell.colSpan = 7;
-        row.appendChild(cell);
-        container.appendChild(row);
-      }
-
-      if ($("comparisonTotal")) {
-        $("comparisonTotal").textContent =
-          "Les heures pointées du jour sont calculées dans la rubrique Pointeuse.";
-      }
+      cell.colSpan = 7;
+      row.appendChild(cell);
+      container.appendChild(row);
     }
-  );
+
+    if ($("comparisonTotal")) {
+      $("comparisonTotal").textContent =
+        "Les heures pointées du jour sont calculées dans la rubrique Pointeuse.";
+    }
+  });
 }
 
 
 /* =====================================================
-   22. INITIALISATION GÉNÉRALE
+   22. INITIALISATION DE L'APPLICATION
 ===================================================== */
 
 function initializeApp() {
-  console.log("SMART COLLABORATEUR : INITIALISATION");
+  console.log("SMART COLLABORATEUR : démarrage");
 
-  $("loginForm")?.addEventListener(
-    "submit",
-    onLogin
-  );
+  try {
+    initializeSupabase();
+  } catch (error) {
+    console.error("ERREUR SUPABASE :", error);
+    showLogin();
+    message("loginMessage", error.message);
+    return;
+  }
 
-  $("registerForm")?.addEventListener(
-    "submit",
-    onRegister
-  );
+  // Connexion et inscription
+  $("loginForm")?.addEventListener("submit", onLogin);
+  $("registerForm")?.addEventListener("submit", onRegister);
 
-  $("logoutButton")?.addEventListener(
-    "click",
-    logout
-  );
+  // Boutons principaux
+  $("logoutButton")?.addEventListener("click", logout);
+  $("showRegisterButton")?.addEventListener("click", showRegister);
+  $("backToLoginButton")?.addEventListener("click", showLogin);
 
-  $("showRegisterButton")?.addEventListener(
-    "click",
-    showRegister
-  );
-
-  $("backToLoginButton")?.addEventListener(
-    "click",
-    showLogin
-  );
-
+  // Modules
   initializeNavigation();
   initializeTabs();
   initializePunchButtons();
@@ -1544,25 +1307,24 @@ function initializeApp() {
 
   showLogin();
 
-  restoreSession();
+  // La restauration de session ne bloque pas l'initialisation.
+  restoreSession().catch(error => {
+    console.error("ERREUR RESTAURATION :", error);
+    showLogin();
+    message("loginMessage", "Erreur de restauration : " + error.message);
+  });
+
+  console.log("SMART COLLABORATEUR : prêt");
 }
 
 
 /* =====================================================
-   23. DÉMARRAGE
+   23. DÉMARRAGE SÉCURISÉ
 ===================================================== */
 
 if (document.readyState === "loading") {
-  document.addEventListener(
-    "DOMContentLoaded",
-    initializeApp
-  );
+  document.addEventListener("DOMContentLoaded", initializeApp);
 } else {
   initializeApp();
 }
-
-
-/* =====================================================
-   FIN DU SCRIPT
-===================================================== */
 
